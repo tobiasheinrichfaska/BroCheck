@@ -14,9 +14,13 @@
     "test": "npm run test --workspace shared && npm run test --workspace server",
     "dev:server": "npm run dev --workspace server",
     "dev:app": "npm run dev --workspace app",
-    "build": "npm run build --workspace shared && npm run build --workspace app"
+    "datev:check": "npm run datev:check --workspace server",
+    "build": "npm run build --workspace shared && npm run build --workspace app",
+    "build:exe": "powershell -ExecutionPolicy Bypass -File build.ps1"
   },
   "devDependencies": {
+    "esbuild": "^0.28.0",
+    "postject": "^1.0.0-alpha.6",
     "typescript": "^5.6.0"
   }
 }

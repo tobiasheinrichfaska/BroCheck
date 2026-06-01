@@ -32,9 +32,11 @@ calls our own `/api`.
 
 | File/Folder | Purpose |
 |---|---|
-| `package.json` | Root npm-workspaces manifest; aggregate scripts (`test`, `dev:*`, `build`) |
+| `package.json` | Root npm-workspaces manifest; aggregate scripts (`test`, `dev:*`, `build`, `build:exe`, `datev:check`) |
+| `build.ps1` | Builds the single-file `dist/BroCheck.exe` (Node SEA): SPA + server bundle + embedded UI asset |
+| `sea-config.json` | Node SEA config (main bundle + embedded `index.html` asset) |
 | `.prettierrc.json` | Formatting config |
-| `.gitignore` | Git ignore rules (incl. DATEV secrets: `*.pem`, `*.p12`, `datev.config.json`) |
+| `.gitignore` | Git ignore rules (incl. DATEV secrets `*.pem`/`*.p12`/`datev.config.json`, `dist/`, vendor spec) |
 | `README.md` | Overview, architecture diagram, dev commands |
 | `FEATURES_REQUIRED.md` | Critical user paths the audit validates end-to-end |
 | `docs/data-model.html` | Self-contained data-model reference (regenerate when the model changes) |
@@ -45,7 +47,10 @@ calls our own `/api`.
 | `shared/src/index.ts` | Barrel export |
 | `shared/tests/engine.test.ts` | Vitest suite: linear flow, branching, conditional skip, required tasks, cycles |
 | `server/` | **Backend** — Express API; only component that reaches DATEVconnect |
-| `server/src/index.ts` | Express app, `/api/health`, mounts `/api/datev`, builds client from env; template/run placeholder |
+| `server/src/index.ts` | Launcher: builds DATEV client from env + loads SPA, starts the server |
+| `server/src/app.ts` | `createApp({datevClient, spaHtml})` factory: `/api/health`, mounts `/api/datev`, serves SPA when bundled |
+| `server/src/spa.ts` | `loadSpaHtml()` — SEA embedded asset (exe) / disk (`node`) / null (dev) |
+| `server/scripts/datev-smoketest.ts` | `datev:check` — CLI connectivity test against a live DATEVconnect |
 | `server/src/datev/types.ts` | Injectable `Transport`, `DatevConfig` (Basic auth), `DatevError`/`DatevAuthError` |
 | `server/src/datev/endpoints.ts` | **Data-driven** endpoint catalog (DMS v2) + `buildPath`/`buildUrl` |
 | `server/src/datev/mapping.ts` | **Declarative** `FieldRule` sets (nested dot-paths + `arrayOf`) + `applyMapping`/`mapArray` |
@@ -55,6 +60,7 @@ calls our own `/api`.
 | `server/src/datev/index.ts` | DATEV barrel export |
 | `server/src/routes/datev.ts` | `createDatevRouter` — `/api/datev/*` routes; 503/401/502 error mapping |
 | `server/tests/` | Vitest: endpoints, mapping, auth, client, routes (fake transport/client) — 47 tests |
+| `server/tests/datev.integration.test.ts` | Live DATEVconnect integration test; auto-skips unless `DATEV_*` env set |
 | `app/` | **UI layer** — React/Vite SPA |
 | `app/src/main.tsx` | React entry point |
 | `app/src/App.tsx` | Renders current node, dispatches to `@brocheck/shared`; holds no rules |
@@ -117,6 +123,40 @@ These deviations are web-only and do not affect any Expo project.
   new `Condition` operator — not new control flow in the UI.
 
 ---
+
+## Build & deploy to the DATEV workstation
+
+BroCheck ships as **one self-contained Windows executable** built with Node's Single
+Executable Application (SEA) feature — it runs **on the DATEV machine**, where it serves the
+UI and reaches DATEVconnect at `localhost`.
+
+```powershell
+npm run build:exe          # → dist\BroCheck.exe (~90 MB, single file)
+```
+
+`build.ps1` steps: build the single-file SPA (`vite-plugin-singlefile`) → bundle the server
+with esbuild (`dist\server.cjs`) → generate the SEA blob (embeds `index.html` as an asset) →
+copy the Node runtime to `BroCheck.exe` → inject the blob with `postject`. The exe embeds the
+UI; **no DATEV secrets are baked in** — they come from environment variables at launch.
+
+**Deploy:** copy `dist\BroCheck.exe` to the DATEV workstation and run it with the DATEV env set:
+
+```powershell
+$env:DATEV_BASE_URL = "https://localhost:58452/datev/api/dms/v2"
+$env:DATEV_USER = "<dms-user>"
+$env:DATEV_PASSWORD = "<dms-password>"
+$env:DATEV_ALLOW_SELF_SIGNED = "true"
+.\BroCheck.exe                       # UI + API on http://localhost:5179 (override with $env:PORT)
+```
+
+**Before deploying, validate connectivity** with the feasibility test (from source, on the
+DATEV machine): `npm run datev:check` (exit 0 = reachable, 1 = call failed, 2 = not configured).
+The same path is covered by `server/tests/datev.integration.test.ts` (runs under `npm test`
+only when `DATEV_*` env is present).
+
+> Notes: a fresh self-built exe is unsigned, so Windows SmartScreen may warn on first run
+> (expected). In production the exe serves UI + API on a single origin (`5179`), so no Vite
+> proxy is involved; the dev split (UI 5178 → API 5179) applies only to `npm run dev:*`.
 
 ## DATEV target
 
