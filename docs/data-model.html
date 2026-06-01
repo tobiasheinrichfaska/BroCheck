@@ -222,82 +222,99 @@
     <tr><td>ChecklistRun</td><td>answers (keys)</td><td>ChecklistNode</td><td>0..* → 1 (ref)</td></tr>
   </table>
 
-  <h2>DATEV integration</h2>
+  <h2>DATEV integration (DATEVconnect DMS API v2)</h2>
   <div class="note">
-    The DATEV interface is <strong>strictly data-driven</strong>: API calls are described by
-    data (an endpoint catalog), and the wire&nbsp;→&nbsp;domain transformation is data (field-rule
-    sets). The client code branches on neither. Domain <em>entities</em> below live in
-    <code>shared</code> (UI can render them); the <em>client</em>, secrets and mapping rules live in
-    <code>server/src/datev</code> — the only place that touches DATEV (OAuth2 + mutual TLS).
+    Reconciled against the authoritative spec <code>docs/document management-2.3.1.(yaml|json)</code>.
+    Target is the <strong>local DATEVconnect</strong> DMS API (base
+    <code>https://localhost:58452/datev/api/dms/v2</code>), authenticated with <strong>HTTP Basic</strong>
+    (no OAuth2, no mTLS). The interface is <strong>strictly data-driven</strong>: calls are an endpoint
+    catalog, wire&nbsp;→&nbsp;domain is field-rule sets; the client branches on neither. Entities below
+    are a curated projection (DMS documents carry ~60 fields). Entities live in <code>shared</code>; the
+    client + credentials + rules live in <code>server/src/datev</code> — the only place touching DATEVconnect.
   </div>
 
-  <h3>DatevMandant <span class="opt">(shared entity)</span></h3>
+  <h3>DatevDocument <span class="opt">(shared entity — curated)</span></h3>
+  <p>DMS has no single "name": the human label is <code>description</code> and the type is
+  <code>extension</code>; the binary is fetched via structure items → <code>document_file_id</code>.</p>
   <table>
-    <tr><th>Field</th><th>Type</th><th>Req?</th><th>Meaning</th></tr>
-    <tr><td><code>id</code></td><td>string</td><td class="req">required</td><td>Mandant identifier.</td></tr>
-    <tr><td><code>name</code></td><td>string</td><td class="req">required</td><td>Client/mandate name.</td></tr>
-    <tr><td><code>consultantNumber</code></td><td>string</td><td class="opt">optional</td><td>Beraternummer.</td></tr>
-    <tr><td><code>clientNumber</code></td><td>string</td><td class="opt">optional</td><td>Mandantennummer.</td></tr>
+    <tr><th>Field</th><th>Type</th><th>Req?</th><th>Maps from (DMS)</th></tr>
+    <tr><td><code>id</code></td><td>string (uuid)</td><td class="req">required</td><td><code>id</code></td></tr>
+    <tr><td><code>description</code></td><td>string</td><td class="opt">optional</td><td><code>description</code></td></tr>
+    <tr><td><code>extension</code></td><td>string</td><td class="opt">optional</td><td><code>extension</code></td></tr>
+    <tr><td><code>createDateTime</code> / <code>changeDateTime</code></td><td>string</td><td class="opt">optional</td><td><code>create_date_time</code> / <code>change_date_time</code></td></tr>
+    <tr><td><code>domainId</code> / <code>domainName</code></td><td>number / string</td><td class="opt">optional</td><td><code>domain.id</code> / <code>domain.name</code></td></tr>
+    <tr><td><code>folderId</code> / <code>folderName</code></td><td>number / string</td><td class="opt">optional</td><td><code>folder.id</code> / <code>folder.name</code></td></tr>
+    <tr><td><code>registerId</code> / <code>registerName</code></td><td>number / string</td><td class="opt">optional</td><td><code>register.id</code> / <code>register.name</code></td></tr>
+    <tr><td><code>note</code></td><td>string</td><td class="opt">optional</td><td><code>note.text</code></td></tr>
   </table>
 
-  <h3>DatevFolder <span class="opt">(shared entity)</span></h3>
-  <table>
-    <tr><th>Field</th><th>Type</th><th>Req?</th><th>Meaning</th></tr>
-    <tr><td><code>id</code></td><td>string</td><td class="req">required</td><td>Folder identifier.</td></tr>
-    <tr><td><code>name</code></td><td>string</td><td class="req">required</td><td>Folder name.</td></tr>
-    <tr><td><code>mandantId</code></td><td>string</td><td class="req">required</td><td>Owning Mandant.</td></tr>
-    <tr><td><code>parentFolderId</code></td><td>string</td><td class="opt">optional</td><td>Parent folder for nesting.</td></tr>
-  </table>
+  <h3>DatevDomain / DatevFolder / DatevRegister <span class="opt">(the Dokumentenablage tree)</span></h3>
+  <p>Filing structure from <code>GET /domains</code>: a <b>Domain</b> (Bestand,
+  <code>{id:number, name?, folders[]}</code>) contains <b>Folders</b>
+  (<code>{id:number, name?, registers[]}</code>) which contain <b>Registers</b>
+  (<code>{id:number, name?}</code>).</p>
 
-  <h3>DatevDocument <span class="opt">(shared entity)</span></h3>
+  <h3>DatevStructureItem / DatevInfo</h3>
   <table>
-    <tr><th>Field</th><th>Type</th><th>Req?</th><th>Meaning</th></tr>
-    <tr><td><code>id</code></td><td>string</td><td class="req">required</td><td>Document identifier.</td></tr>
-    <tr><td><code>name</code></td><td>string</td><td class="req">required</td><td>File name.</td></tr>
-    <tr><td><code>mimeType</code></td><td>string</td><td class="req">required</td><td>Defaults to <code>application/octet-stream</code> when DATEV omits it.</td></tr>
-    <tr><td><code>sizeBytes</code></td><td>number</td><td class="opt">optional</td><td>Size in bytes.</td></tr>
-    <tr><td><code>createdAt</code></td><td>string</td><td class="req">required</td><td>ISO 8601 timestamp.</td></tr>
-    <tr><td><code>folderId</code></td><td>string</td><td class="req">required</td><td>Containing folder.</td></tr>
+    <tr><th>Entity</th><th>Fields</th><th>Maps from (DMS)</th></tr>
+    <tr><td>DatevStructureItem</td><td><code>id?, name*, type*, documentFileId?, documentLink?</code></td><td><code>id, name, type, document_file_id, document_link</code></td></tr>
+    <tr><td>DatevInfo</td><td><code>environment?, dataPath?, isClientInstalled?, versions[]</code></td><td><code>environment, data_path, is_client_installed, versions</code></td></tr>
   </table>
 
   <h3>Data-driven mechanism (server)</h3>
   <p><b>EndpointDescriptor</b> — <code>{ name, method, path }</code>. The <code>ENDPOINTS</code>
-  catalog is the data; adding a call means adding a descriptor.</p>
+  catalog is the data.</p>
   <table>
     <tr><th>Endpoint</th><th>Method</th><th>Path template</th><th>→ maps with</th></tr>
-    <tr><td>listMandanten</td><td>GET</td><td><code>/clients</code></td><td>MANDANT_MAPPING</td></tr>
-    <tr><td>listFolders</td><td>GET</td><td><code>/clients/:mandantId/folders</code></td><td>FOLDER_MAPPING</td></tr>
-    <tr><td>listDocuments</td><td>GET</td><td><code>/folders/:folderId/documents</code></td><td>DOCUMENT_MAPPING</td></tr>
-    <tr><td>getDocument</td><td>GET</td><td><code>/documents/:documentId</code></td><td>DOCUMENT_MAPPING</td></tr>
+    <tr><td>getInfo</td><td>GET</td><td><code>/info</code></td><td>INFO_MAPPING</td></tr>
+    <tr><td>listDomains</td><td>GET</td><td><code>/domains</code> (<code>?filter</code>)</td><td>DOMAIN_MAPPING → FOLDER → REGISTER</td></tr>
+    <tr><td>listDocuments</td><td>GET</td><td><code>/documents</code> (<code>?filter,top,skip</code>)</td><td>DOCUMENT_MAPPING</td></tr>
+    <tr><td>getDocument</td><td>GET</td><td><code>/documents/:id</code></td><td>DOCUMENT_MAPPING</td></tr>
+    <tr><td>listStructureItems</td><td>GET</td><td><code>/documents/:id/structure-items</code></td><td>STRUCTURE_ITEM_MAPPING</td></tr>
+    <tr><td>getDocumentFile</td><td>GET</td><td><code>/document-files/:documentFileId</code></td><td>(binary, octet-stream)</td></tr>
   </table>
-  <p><b>FieldRule</b> — <code>{ from, to, required?, default?, transform? }</code>. A rule set
-  declaratively maps a raw DATEV object onto a domain entity. e.g. DOCUMENT_MAPPING maps
-  <code>mime_type → mimeType</code> (default <code>application/octet-stream</code>),
-  <code>size → sizeBytes</code> (coerced to Number), <code>created_at → createdAt</code> (required).</p>
+  <p><b>FieldRule</b> — <code>{ from, to, required?, default?, arrayOf?, transform? }</code>.
+  <code>from</code> supports nested dot-paths (<code>folder.id</code>); <code>arrayOf</code> maps a nested
+  array with another rule set (so a Domain maps its <code>folders[]</code>, each its <code>registers[]</code>).</p>
 
   <h3>Methods (server/src/datev)</h3>
   <ul class="fns">
-    <li><span class="sig">TokenManager.getToken() → Promise&lt;OAuthToken&gt;</span> — OAuth2
-        client-credentials with caching and skew-aware refresh; <span class="sig">invalidate()</span>
-        drops the cache (called on 401).</li>
+    <li><span class="sig">basicAuthHeader(user, pass) → string</span> / <span class="sig">authHeaderFor(config)</span>
+        — build the <code>Authorization: Basic …</code> header.</li>
     <li><span class="sig">applyMapping&lt;T&gt;(raw, rules) → T</span> / <span class="sig">mapArray&lt;T&gt;(raw, rules) → T[]</span>
-        — apply a FieldRule set; required-but-missing throws <code>DatevError</code>.</li>
-    <li><span class="sig">buildUrl(baseUrl, descriptor, params, query) → string</span> — compose a request URL from a descriptor.</li>
-    <li><span class="sig">DatevClient.listMandanten() → DatevMandant[]</span></li>
-    <li><span class="sig">DatevClient.listFolders(mandantId) → DatevFolder[]</span></li>
-    <li><span class="sig">DatevClient.listDocuments(folderId) → DatevDocument[]</span></li>
-    <li><span class="sig">DatevClient.getDocument(documentId) → DatevDocument</span></li>
+        — apply a FieldRule set (nested paths + arrays); required-but-missing throws <code>DatevError</code>.</li>
+    <li><span class="sig">buildUrl(baseUrl, descriptor, params, query) → string</span></li>
+    <li><span class="sig">DatevClient.getInfo() → DatevInfo</span></li>
+    <li><span class="sig">DatevClient.listDomains(filter?) → DatevDomain[]</span></li>
+    <li><span class="sig">DatevClient.listDocuments({filter,top,skip}?) → DatevDocument[]</span></li>
+    <li><span class="sig">DatevClient.getDocument(id) → DatevDocument</span></li>
+    <li><span class="sig">DatevClient.listStructureItems(documentId) → DatevStructureItem[]</span></li>
+    <li><span class="sig">DatevClient.getDocumentFile(documentFileId) → { contentType, body }</span></li>
   </ul>
-  <p>All I/O is injected via <code>Transport</code> (HTTP) and <code>Clock</code> (time), so the whole
-  interface is unit-tested with a fake transport — no network, no certificate. The real
-  <code>createNodeTransport</code> presents the mTLS client certificate and is integration-only.</p>
+  <p>HTTP is injected via <code>Transport</code>, so the whole interface is unit-tested with a fake
+  transport — no network, no DATEVconnect. The real <code>createNodeTransport</code> (node:https,
+  self-signed-TLS-tolerant for localhost) is integration-only.</p>
+
+  <h3>API surface (server/src/routes/datev.ts)</h3>
+  <p>The browser calls these; the server proxies to DATEVconnect (it can't be reached cross-origin and
+  must not hold the DMS password). Returns <code>503</code> when DATEV is unconfigured, <code>401</code>
+  on auth failure, <code>502</code> on upstream DMS errors.</p>
+  <table>
+    <tr><th>Route</th><th>→ client</th></tr>
+    <tr><td><code>GET /api/datev/info</code></td><td>getInfo</td></tr>
+    <tr><td><code>GET /api/datev/domains</code></td><td>listDomains</td></tr>
+    <tr><td><code>GET /api/datev/documents</code></td><td>listDocuments</td></tr>
+    <tr><td><code>GET /api/datev/documents/:id</code></td><td>getDocument</td></tr>
+    <tr><td><code>GET /api/datev/documents/:id/structure-items</code></td><td>listStructureItems</td></tr>
+  </table>
 
   <h3>DATEV relationship table</h3>
   <table>
     <tr><th>From</th><th>Field</th><th>To</th><th>Cardinality</th></tr>
-    <tr><td>DatevFolder</td><td>mandantId</td><td>DatevMandant</td><td>1 → 1 (ref)</td></tr>
-    <tr><td>DatevFolder</td><td>parentFolderId</td><td>DatevFolder</td><td>0..1 → 1 (ref)</td></tr>
-    <tr><td>DatevDocument</td><td>folderId</td><td>DatevFolder</td><td>1 → 1 (ref)</td></tr>
+    <tr><td>DatevDomain</td><td>folders</td><td>DatevFolder</td><td>1 → 0..* (embedded)</td></tr>
+    <tr><td>DatevFolder</td><td>registers</td><td>DatevRegister</td><td>1 → 0..* (embedded)</td></tr>
+    <tr><td>DatevDocument</td><td>domainId / folderId / registerId</td><td>Domain / Folder / Register</td><td>0..1 → 1 (ref)</td></tr>
+    <tr><td>DatevStructureItem</td><td>documentFileId</td><td>(document-files binary)</td><td>0..1 → 1 (ref)</td></tr>
   </table>
 
   <h2>Factory defaults (Werkseinstellungen)</h2>
@@ -314,7 +331,7 @@
   <p>Real template storage and DATEV credentials are configuration/persistence concerns, not seeded
   defaults (see project CLAUDE.md "Open / deferred items").</p>
 
-  <p class="sub">Last generated: 2026-06-01 — initial model + DATEV integration.</p>
+  <p class="sub">Last generated: 2026-06-01 — initial model + DATEVconnect DMS integration (reconciled to spec 2.3.1).</p>
 </main>
 </body>
 </html>

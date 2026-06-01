@@ -1,6 +1,7 @@
-// Core abstractions for the DATEV interface. Everything the client depends on for
-// I/O and time is injected (Transport, Clock) so the logic is fully unit-testable
-// without a real network or real DATEV server.
+// Core abstractions for the DATEVconnect DMS interface. HTTP is injected (Transport)
+// so the logic is unit-testable without a real network or a running DATEVconnect.
+//
+// DATEVconnect DMS uses HTTP Basic auth over a localhost endpoint (no OAuth2, no mTLS).
 
 export type HttpMethod = 'GET' | 'POST';
 
@@ -17,25 +18,19 @@ export interface HttpResponse {
   text: string;
 }
 
-/** Performs one HTTP exchange. The real implementation (server/src/datev/transport.ts)
- *  carries the mTLS client certificate; tests pass a fake. */
+/** Performs one HTTP exchange. The real implementation (transport.ts) talks to the
+ *  local DATEVconnect endpoint; tests pass a fake. */
 export type Transport = (req: HttpRequest) => Promise<HttpResponse>;
 
-/** Epoch milliseconds. Injected so token expiry/refresh is deterministic in tests. */
-export type Clock = () => number;
-
-/** Connection + credential configuration. Secrets stay server-side only. */
+/** Connection + credential configuration. Credentials stay server-side only. */
 export interface DatevConfig {
-  /** API base, e.g. https://api.datev.de/platform/v1 or a local DATEVconnect URL. */
+  /** DATEVconnect DMS base, e.g. https://localhost:58452/datev/api/dms/v2 */
   baseUrl: string;
-  /** OAuth2 token endpoint. */
-  tokenUrl: string;
-  clientId: string;
-  clientSecret: string;
-  scopes?: string[];
-  /** Paths to the mutual-TLS client certificate + key (PEM). Used by the real transport. */
-  clientCertPath?: string;
-  clientKeyPath?: string;
+  /** HTTP Basic auth user/password for DATEVconnect. */
+  username: string;
+  password: string;
+  /** Accept DATEVconnect's self-signed localhost TLS certificate (dev/on-prem). */
+  allowSelfSignedTls?: boolean;
 }
 
 export class DatevError extends Error {
@@ -49,7 +44,7 @@ export class DatevError extends Error {
   }
 }
 
-/** Raised on authentication/authorization failures (token endpoint or 401 responses). */
+/** Raised on a 401 from DATEVconnect (bad/missing Basic credentials). */
 export class DatevAuthError extends DatevError {
   constructor(message: string, status?: number, body?: string) {
     super(message, status, body);

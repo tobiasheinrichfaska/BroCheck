@@ -19,3 +19,7 @@ coverage/
 *.pfx
 *.p12
 datev.config.json
+
+# DATEV vendor API spec (proprietary; keep locally, don't redistribute in a public repo)
+docs/document management-*.json
+docs/document management-*.yaml

@@ -8,6 +8,7 @@ import {
   type ChecklistRun,
   type ChecklistTemplate,
 } from '@brocheck/shared';
+import { DatevDocuments } from './DatevDocuments';
 
 // Demo template lives here only as a placeholder; real templates will load from
 // the backend. The UI layer holds NO checklist logic — it renders the current
@@ -46,6 +47,7 @@ export function App() {
       <main style={{ fontFamily: 'system-ui', padding: 24 }}>
         <h1>BroCheck</h1>
         <p>✅ Checkliste abgeschlossen.</p>
+        <DatevDocuments />
       </main>
     );
   }
@@ -70,6 +72,7 @@ export function App() {
             {o.label}
           </button>
         ))}
+      <DatevDocuments />
     </main>
   );
 }

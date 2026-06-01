@@ -1,26 +1,37 @@
-// Data-driven endpoint catalog. Adding a DATEV call means adding a descriptor here,
-// not writing new request code. The client consumes these descriptors generically.
+// Data-driven endpoint catalog for the DATEVconnect DMS API v2. Adding a call means
+// adding a descriptor; the client consumes these generically. Paths are relative to
+// DatevConfig.baseUrl (e.g. https://localhost:58452/datev/api/dms/v2).
 
 import type { HttpMethod } from './types';
 
 export interface EndpointDescriptor {
   name: string;
   method: HttpMethod;
-  /** Path template with `:param` placeholders, relative to DatevConfig.baseUrl. */
+  /** Path template with `:param` placeholders. */
   path: string;
 }
 
 export const ENDPOINTS = {
-  listMandanten: { name: 'listMandanten', method: 'GET', path: '/clients' },
-  listFolders: { name: 'listFolders', method: 'GET', path: '/clients/:mandantId/folders' },
-  listDocuments: { name: 'listDocuments', method: 'GET', path: '/folders/:folderId/documents' },
-  getDocument: { name: 'getDocument', method: 'GET', path: '/documents/:documentId' },
+  getInfo: { name: 'getInfo', method: 'GET', path: '/info' },
+  listDomains: { name: 'listDomains', method: 'GET', path: '/domains' },
+  listDocuments: { name: 'listDocuments', method: 'GET', path: '/documents' },
+  getDocument: { name: 'getDocument', method: 'GET', path: '/documents/:id' },
+  listStructureItems: {
+    name: 'listStructureItems',
+    method: 'GET',
+    path: '/documents/:id/structure-items',
+  },
+  getDocumentFile: {
+    name: 'getDocumentFile',
+    method: 'GET',
+    path: '/document-files/:documentFileId',
+  },
 } as const satisfies Record<string, EndpointDescriptor>;
 
 export type EndpointName = keyof typeof ENDPOINTS;
 
 /** Substitute `:param` placeholders, URL-encoding each value. Throws on a missing param. */
-export function buildPath(template: string, params: Record<string, string>): string {
+export function buildPath(template: string, params: Record<string, string> = {}): string {
   return template.replace(/:([A-Za-z0-9_]+)/g, (_match, key: string) => {
     const value = params[key];
     if (value === undefined) throw new Error(`Missing path param: ${key}`);

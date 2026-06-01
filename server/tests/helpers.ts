@@ -1,5 +1,5 @@
 // Test doubles for the DATEV interface: a scriptable fake transport that records
-// every request, and a controllable clock. No real network, no real time.
+// every request. No real network.
 
 import type { HttpRequest, HttpResponse, Transport } from '../src/datev/types';
 
@@ -12,16 +12,13 @@ export interface ScriptedResponse {
 
 export interface FakeTransport {
   transport: Transport;
-  /** Every request made, in order. */
   requests: HttpRequest[];
-  /** Number of requests sent. */
   count(): number;
 }
 
 /**
- * Build a fake transport.
- * - Pass a queue of responses (consumed in order), or
- * - pass a function mapping a request → response for full control.
+ * Build a fake transport from either a queue of responses (consumed in order) or a
+ * function mapping a request → response.
  */
 export function makeTransport(
   script: ScriptedResponse[] | ((req: HttpRequest) => ScriptedResponse),
@@ -38,18 +35,4 @@ export function makeTransport(
   };
 
   return { transport, requests, count: () => requests.length };
-}
-
-/** A clock you can advance manually. Starts at a fixed epoch for determinism. */
-export function makeClock(startMs = 1_700_000_000_000) {
-  let now = startMs;
-  return {
-    now: () => now,
-    advance: (ms: number) => {
-      now += ms;
-    },
-    set: (ms: number) => {
-      now = ms;
-    },
-  };
 }

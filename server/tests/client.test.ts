@@ -1,134 +1,122 @@
 import { describe, it, expect } from 'vitest';
 import { DatevClient } from '../src/datev/client';
-import { DatevAuthError, DatevError, type DatevConfig, type HttpRequest } from '../src/datev/types';
-import { makeClock, makeTransport } from './helpers';
+import { DatevAuthError, DatevError, type DatevConfig } from '../src/datev/types';
+import { makeTransport } from './helpers';
 
 const config: DatevConfig = {
-  baseUrl: 'https://api.datev.de/v1',
-  tokenUrl: 'https://api.datev.de/oauth/token',
-  clientId: 'cid',
-  clientSecret: 'secret',
+  baseUrl: 'https://localhost:58452/datev/api/dms/v2',
+  username: 'user',
+  password: 'pass',
 };
+const EXPECTED_AUTH = 'Basic dXNlcjpwYXNz'; // base64("user:pass")
 
-const TOKEN = { status: 200, body: { access_token: 'T1', token_type: 'Bearer', expires_in: 3600 } };
-
-/** Route by URL: token endpoint vs. API endpoints. Lets each test focus on the API call. */
-function router(handlers: { token?: () => unknown; api: (req: HttpRequest) => { status: number; body?: unknown } }) {
-  return (req: HttpRequest) => {
-    if (req.url === config.tokenUrl) {
-      return { status: 200, body: handlers.token?.() ?? TOKEN.body };
-    }
-    return handlers.api(req);
-  };
-}
+const docRaw = (id: string, over: Record<string, unknown> = {}) => ({
+  id,
+  description: `doc ${id}`,
+  extension: 'pdf',
+  create_date_time: '2026-01-01T00:00:00Z',
+  folder: { id: 10, name: 'Steuern' },
+  ...over,
+});
 
 describe('DatevClient.listDocuments', () => {
-  it('sends a bearer token and maps the response array', async () => {
-    const ft = makeTransport(
-      router({
-        api: () => ({
-          status: 200,
-          body: [
-            { id: 1, name: 'a.pdf', mime_type: 'application/pdf', size: 10, created_at: '2026-01-01T00:00:00Z', folder_id: 'F1' },
-            { id: 2, name: 'b.pdf', size: 20, created_at: '2026-01-02T00:00:00Z', folder_id: 'F1' },
-          ],
-        }),
-      }),
-    );
-    const client = new DatevClient(config, { transport: ft.transport, clock: makeClock().now });
+  it('sends Basic auth + Accept to the right URL and maps the array', async () => {
+    const ft = makeTransport([{ status: 200, body: [docRaw('A'), docRaw('B')] }]);
+    const client = new DatevClient(config, { transport: ft.transport });
 
-    const docs = await client.listDocuments('F1');
+    const docs = await client.listDocuments();
 
-    expect(docs).toEqual([
-      { id: '1', name: 'a.pdf', mimeType: 'application/pdf', sizeBytes: 10, createdAt: '2026-01-01T00:00:00Z', folderId: 'F1' },
-      { id: '2', name: 'b.pdf', mimeType: 'application/octet-stream', sizeBytes: 20, createdAt: '2026-01-02T00:00:00Z', folderId: 'F1' },
-    ]);
-
-    const apiReq = ft.requests.find((r) => r.url.includes('/documents'))!;
-    expect(apiReq.method).toBe('GET');
-    expect(apiReq.url).toBe('https://api.datev.de/v1/folders/F1/documents');
-    expect(apiReq.headers.Authorization).toBe('Bearer T1');
-    expect(apiReq.headers.Accept).toBe('application/json');
+    expect(docs).toHaveLength(2);
+    expect(docs[0]).toMatchObject({ id: 'A', description: 'doc A', folderId: 10, folderName: 'Steuern' });
+    const req = ft.requests[0];
+    expect(req.method).toBe('GET');
+    expect(req.url).toBe('https://localhost:58452/datev/api/dms/v2/documents');
+    expect(req.headers.Authorization).toBe(EXPECTED_AUTH);
+    expect(req.headers.Accept).toBe('application/json');
   });
 
-  it('reuses the token across multiple calls (token endpoint hit once)', async () => {
-    const ft = makeTransport(router({ api: () => ({ status: 200, body: [] }) }));
-    const client = new DatevClient(config, { transport: ft.transport, clock: makeClock().now });
-
-    await client.listDocuments('F1');
-    await client.listDocuments('F2');
-
-    const tokenCalls = ft.requests.filter((r) => r.url === config.tokenUrl);
-    expect(tokenCalls).toHaveLength(1);
+  it('passes filter/top/skip as query params', async () => {
+    const ft = makeTransport([{ status: 200, body: [] }]);
+    const client = new DatevClient(config, { transport: ft.transport });
+    await client.listDocuments({ filter: "year eq '2026'", top: 20, skip: 5 });
+    const url = ft.requests[0].url;
+    expect(url).toContain('/documents?');
+    expect(url).toContain('top=20');
+    expect(url).toContain('skip=5');
+    expect(url).toContain("filter=year%20eq%20'2026'");
   });
 });
 
-describe('DatevClient endpoints', () => {
-  it('listMandanten hits /clients and maps numbers', async () => {
-    const ft = makeTransport(
-      router({ api: () => ({ status: 200, body: [{ id: 'M1', name: 'Acme', consultant_number: 12345, client_number: 678 }] }) }),
-    );
-    const client = new DatevClient(config, { transport: ft.transport, clock: makeClock().now });
-    const m = await client.listMandanten();
-    expect(m).toEqual([{ id: 'M1', name: 'Acme', consultantNumber: '12345', clientNumber: '678' }]);
-    expect(ft.requests.at(-1)!.url).toBe('https://api.datev.de/v1/clients');
-  });
-
-  it('listFolders hits /clients/:mandantId/folders', async () => {
-    const ft = makeTransport(router({ api: () => ({ status: 200, body: [] }) }));
-    const client = new DatevClient(config, { transport: ft.transport, clock: makeClock().now });
-    await client.listFolders('M1');
-    expect(ft.requests.at(-1)!.url).toBe('https://api.datev.de/v1/clients/M1/folders');
-  });
-
-  it('getDocument hits /documents/:id and maps a single object', async () => {
-    const ft = makeTransport(
-      router({ api: () => ({ status: 200, body: { id: 'D9', name: 'x.pdf', mime_type: 'application/pdf', size: 5, created_at: '2026-03-03T00:00:00Z', folder_id: 'F1' } }) }),
-    );
-    const client = new DatevClient(config, { transport: ft.transport, clock: makeClock().now });
+describe('DatevClient other endpoints', () => {
+  it('getDocument hits /documents/:id and maps one object', async () => {
+    const ft = makeTransport([{ status: 200, body: docRaw('D9') }]);
+    const client = new DatevClient(config, { transport: ft.transport });
     const doc = await client.getDocument('D9');
     expect(doc.id).toBe('D9');
-    expect(ft.requests.at(-1)!.url).toBe('https://api.datev.de/v1/documents/D9');
+    expect(ft.requests[0].url).toBe('https://localhost:58452/datev/api/dms/v2/documents/D9');
+  });
+
+  it('listDomains maps the domain tree and forwards a filter', async () => {
+    const ft = makeTransport([
+      { status: 200, body: [{ id: 1, name: 'Bestand', folders: [{ id: 10, name: 'F', registers: [{ id: 100, name: 'R' }] }] }] },
+    ]);
+    const client = new DatevClient(config, { transport: ft.transport });
+    const domains = await client.listDomains("name eq 'Bestand'");
+    expect(domains[0].folders?.[0].registers?.[0]).toEqual({ id: 100, name: 'R' });
+    expect(ft.requests[0].url).toContain('/domains?filter=');
+  });
+
+  it('listStructureItems hits the nested path', async () => {
+    const ft = makeTransport([{ status: 200, body: [{ name: 'Seite 1', type: 2, document_file_id: 7 }] }]);
+    const client = new DatevClient(config, { transport: ft.transport });
+    const items = await client.listStructureItems('D9');
+    expect(items[0]).toEqual({ name: 'Seite 1', type: 2, documentFileId: 7 });
+    expect(ft.requests[0].url).toBe(
+      'https://localhost:58452/datev/api/dms/v2/documents/D9/structure-items',
+    );
+  });
+
+  it('getInfo maps versions', async () => {
+    const ft = makeTransport([
+      { status: 200, body: { environment: 'PROD', data_path: 'C:/data', is_client_installed: true, versions: [{ name: 'DMS', number: '2.3.1' }] } },
+    ]);
+    const client = new DatevClient(config, { transport: ft.transport });
+    const info = await client.getInfo();
+    expect(info).toEqual({ environment: 'PROD', dataPath: 'C:/data', isClientInstalled: true, versions: [{ name: 'DMS', number: '2.3.1' }] });
+  });
+
+  it('getDocumentFile returns content type + body with octet-stream Accept', async () => {
+    const ft = makeTransport([{ status: 200, text: 'BINARYBYTES', headers: { 'content-type': 'application/pdf' } }]);
+    const client = new DatevClient(config, { transport: ft.transport });
+    const file = await client.getDocumentFile('123');
+    expect(file).toEqual({ contentType: 'application/pdf', body: 'BINARYBYTES' });
+    expect(ft.requests[0].headers.Accept).toBe('application/octet-stream');
+    expect(ft.requests[0].url).toBe('https://localhost:58452/datev/api/dms/v2/document-files/123');
   });
 });
 
 describe('DatevClient error handling', () => {
-  it('throws DatevAuthError and invalidates the token on 401', async () => {
-    let tokenCalls = 0;
-    const ft = makeTransport((req) => {
-      if (req.url === config.tokenUrl) {
-        tokenCalls += 1;
-        return { status: 200, body: { access_token: `T${tokenCalls}`, expires_in: 3600 } };
-      }
-      return { status: 401, body: { error: 'unauthorized' } };
-    });
-    const client = new DatevClient(config, { transport: ft.transport, clock: makeClock().now });
-
-    await expect(client.listDocuments('F1')).rejects.toBeInstanceOf(DatevAuthError);
-    // Next call must re-authenticate because the 401 invalidated the cached token.
-    await expect(client.listDocuments('F1')).rejects.toBeInstanceOf(DatevAuthError);
-    expect(tokenCalls).toBe(2);
+  it('throws DatevAuthError on 401', async () => {
+    const ft = makeTransport([{ status: 401, body: { error: 'unauthorized' } }]);
+    const client = new DatevClient(config, { transport: ft.transport });
+    await expect(client.listDocuments()).rejects.toBeInstanceOf(DatevAuthError);
   });
 
-  it('throws DatevError with status on a 500', async () => {
-    const ft = makeTransport(router({ api: () => ({ status: 500, body: { error: 'boom' } }) }));
-    const client = new DatevClient(config, { transport: ft.transport, clock: makeClock().now });
-    await expect(client.listDocuments('F1')).rejects.toMatchObject({ name: 'DatevError', status: 500 });
+  it('throws DatevError with status on 500', async () => {
+    const ft = makeTransport([{ status: 500, body: { error: 'boom' } }]);
+    const client = new DatevClient(config, { transport: ft.transport });
+    await expect(client.listDocuments()).rejects.toMatchObject({ name: 'DatevError', status: 500 });
   });
 
-  it('throws DatevError on invalid JSON from a 200 response', async () => {
-    const ft = makeTransport((req) =>
-      req.url === config.tokenUrl
-        ? { status: 200, body: { access_token: 'T1', expires_in: 3600 } }
-        : { status: 200, text: '<<not json>>' },
-    );
-    const client = new DatevClient(config, { transport: ft.transport, clock: makeClock().now });
-    await expect(client.listDocuments('F1')).rejects.toThrow(/Invalid JSON/);
+  it('throws DatevError on invalid JSON', async () => {
+    const ft = makeTransport([{ status: 200, text: '<<not json>>' }]);
+    const client = new DatevClient(config, { transport: ft.transport });
+    await expect(client.listDocuments()).rejects.toThrow(/Invalid JSON/);
   });
 
-  it('surfaces a required-field mapping error as DatevError', async () => {
-    const ft = makeTransport(router({ api: () => ({ status: 200, body: [{ name: 'no-id.pdf' }] }) }));
-    const client = new DatevClient(config, { transport: ft.transport, clock: makeClock().now });
-    await expect(client.listDocuments('F1')).rejects.toBeInstanceOf(DatevError);
+  it('surfaces a required-field mapping error', async () => {
+    const ft = makeTransport([{ status: 200, body: [{ description: 'no id' }] }]);
+    const client = new DatevClient(config, { transport: ft.transport });
+    await expect(client.listDocuments()).rejects.toBeInstanceOf(DatevError);
   });
 });

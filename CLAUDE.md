@@ -41,24 +41,27 @@ calls our own `/api`.
 | `shared/` | **Logic layer** — data model + branching engine. No UI, no I/O. |
 | `shared/src/model.ts` | Types: `ChecklistTemplate`, `ChecklistNode` (task/decision/end), `Condition`, `ChecklistRun` |
 | `shared/src/engine.ts` | Pure engine: `createRun`, `answerNode`, `resolveNext`, `evaluateCondition`, `getProgress`, `isComplete` |
-| `shared/src/datev-model.ts` | DATEV domain entities: `DatevMandant`, `DatevFolder`, `DatevDocument` (UI-free contract) |
+| `shared/src/datev-model.ts` | DATEVconnect DMS entities: `DatevDocument`, `DatevDomain`/`DatevFolder`/`DatevRegister`, `DatevStructureItem`, `DatevInfo` (curated, UI-free) |
 | `shared/src/index.ts` | Barrel export |
 | `shared/tests/engine.test.ts` | Vitest suite: linear flow, branching, conditional skip, required tasks, cycles |
-| `server/` | **Backend** — Express API; only component that reaches DATEV |
-| `server/src/index.ts` | Express app, `/api/health`, template/run endpoints (in-memory placeholder) |
-| `server/src/datev/types.ts` | Injectable `Transport`/`Clock`, `DatevConfig`, `DatevError`/`DatevAuthError` |
-| `server/src/datev/endpoints.ts` | **Data-driven** endpoint catalog + `buildPath`/`buildUrl` |
-| `server/src/datev/mapping.ts` | **Declarative** wire→domain `FieldRule` sets + `applyMapping`/`mapArray` |
-| `server/src/datev/auth.ts` | `TokenManager` — OAuth2 client-credentials, cached + skew-aware refresh |
-| `server/src/datev/client.ts` | `DatevClient` — generic over descriptors+rules; listMandanten/Folders/Documents, getDocument |
-| `server/src/datev/transport.ts` | `createNodeTransport` — real mTLS HTTP (node:https); integration-only |
+| `server/` | **Backend** — Express API; only component that reaches DATEVconnect |
+| `server/src/index.ts` | Express app, `/api/health`, mounts `/api/datev`, builds client from env; template/run placeholder |
+| `server/src/datev/types.ts` | Injectable `Transport`, `DatevConfig` (Basic auth), `DatevError`/`DatevAuthError` |
+| `server/src/datev/endpoints.ts` | **Data-driven** endpoint catalog (DMS v2) + `buildPath`/`buildUrl` |
+| `server/src/datev/mapping.ts` | **Declarative** `FieldRule` sets (nested dot-paths + `arrayOf`) + `applyMapping`/`mapArray` |
+| `server/src/datev/auth.ts` | `basicAuthHeader`/`authHeaderFor` — HTTP Basic (DATEVconnect) |
+| `server/src/datev/client.ts` | `DatevClient` — getInfo/listDomains/listDocuments/getDocument/listStructureItems/getDocumentFile |
+| `server/src/datev/transport.ts` | `createNodeTransport` — node:https, self-signed-TLS-tolerant; integration-only |
 | `server/src/datev/index.ts` | DATEV barrel export |
-| `server/tests/` | Vitest: endpoints, mapping, auth, client (fake transport + clock) — 38 tests |
+| `server/src/routes/datev.ts` | `createDatevRouter` — `/api/datev/*` routes; 503/401/502 error mapping |
+| `server/tests/` | Vitest: endpoints, mapping, auth, client, routes (fake transport/client) — 47 tests |
 | `app/` | **UI layer** — React/Vite SPA |
 | `app/src/main.tsx` | React entry point |
 | `app/src/App.tsx` | Renders current node, dispatches to `@brocheck/shared`; holds no rules |
+| `app/src/DatevDocuments.tsx` | Logic-free panel: fetches `/api/datev/documents`, renders list, handles unconfigured 503 |
 | `app/vite.config.ts` | Vite config; proxies `/api` → backend |
 | `app/index.html` | SPA host page |
+| `docs/document management-2.3.1.{yaml,json}` | Authoritative DATEVconnect DMS OpenAPI spec — source of truth for the interface. **Vendor doc; git-ignored, kept locally** (download from the DATEV developer portal) |
 | `manual_tests/` | Human-tester instructions (see workspace convention) |
 
 ---
@@ -115,17 +118,26 @@ These deviations are web-only and do not affect any Expo project.
 
 ---
 
+## DATEV target
+
+BroCheck targets the **local DATEVconnect DMS API v2** (spec: `docs/document management-2.3.1.*`),
+authenticated with **HTTP Basic** over `https://localhost:58452/datev/api/dms/v2` (no OAuth2, no
+mTLS). Configure the server via env: `DATEV_BASE_URL`, `DATEV_USER`, `DATEV_PASSWORD`,
+`DATEV_ALLOW_SELF_SIGNED=true` (localhost self-signed cert). Without those, `/api/datev/*` returns
+503 and the UI shows "nicht konfiguriert".
+
 ## Open / deferred items
 
-- **DATEV interface is built and unit-tested** (auth, endpoint building, mapping, client) against
-  a fake transport. Still needed: real credentials/config wiring, `/api` routes that expose the
-  client to the UI, and **integration testing** of `createNodeTransport` against a live
-  DATEVconnect / `api.datev.de` endpoint (mTLS). Endpoint paths/field names are best-guess and
-  must be reconciled with the actual DATEV API spec.
+- **DATEV interface reconciled to the real spec and unit-tested** (Basic auth, endpoints, nested
+  mapping, client, `/api/datev` routes) against a fake transport/client. Still needed:
+  **integration testing** of `createNodeTransport` against a live DATEVconnect, and confirming the
+  `GET /documents` list response shape (array of `Document`) on a real instance.
+- Binary download (`getDocumentFile`) returns body-as-text; a real download route should stream the
+  octet-stream through the transport instead.
 - Backend persistence is in-memory; no template store or run persistence yet.
-- UI is a single demo flow; no template editor, and checklists are **not yet bound** to DATEV
-  documents (the natural next data-driven step: a node referencing a required document).
-- `docs/data-model.html` covers the checklist model + DATEV integration — keep in sync.
+- UI: checklist demo + a read-only DATEV document list. No template editor, and checklists are
+  **not yet bound** to DATEV documents (next data-driven step: a node referencing a required doc).
+- `docs/data-model.html` covers the checklist model + DATEVconnect DMS integration — keep in sync.
 
 ---
 

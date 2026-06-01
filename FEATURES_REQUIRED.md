@@ -16,23 +16,27 @@
 | Start → answer → branch → end | The whole point of the tool | `shared` unit tests cover linear, branch, skip, completion |
 | Conditional node visibility | Wrong steps shown = wrong checklist | `evaluateCondition` + `resolveNext` tested |
 
-## DATEV integration (server layer)
+## DATEV integration (server layer) — DATEVconnect DMS API v2
 
-- [x] **OAuth2 token handling** — client-credentials token is fetched, cached, and refreshed before
-  expiry; a 401 invalidates the cache. *(unit-tested in `server/tests/auth.test.ts`)*
-- [x] **Data-driven requests** — endpoint descriptors + declarative field-rule mapping turn DATEV
-  JSON into typed `DatevDocument`/`DatevFolder`/`DatevMandant`. *(unit-tested)*
-- [x] **Client methods** — `listMandanten`, `listFolders`, `listDocuments`, `getDocument` send a
-  bearer token to the right URL and map responses; errors raise `DatevError`/`DatevAuthError`.
-  *(unit-tested in `server/tests/client.test.ts`)*
-- [ ] **Live mTLS handshake** — `createNodeTransport` authenticates against a real DATEV endpoint.
-  *(integration test only — needs credentials)*
-- [ ] **`/api` exposure** — UI can list documents through the backend. *(routes not built yet)*
+- [x] **Basic auth** — `Authorization: Basic <base64(user:pass)>` header is built from config.
+  *(unit-tested in `server/tests/auth.test.ts`)*
+- [x] **Data-driven requests** — endpoint descriptors + declarative field-rule mapping (nested
+  dot-paths + `arrayOf`) turn DMS JSON into typed `DatevDocument`/`DatevDomain`/`DatevStructureItem`.
+  *(unit-tested)*
+- [x] **Client methods** — `getInfo`, `listDomains`, `listDocuments`, `getDocument`,
+  `listStructureItems`, `getDocumentFile` hit the right DMS URLs and map responses; errors raise
+  `DatevError`/`DatevAuthError`. *(unit-tested in `server/tests/client.test.ts`)*
+- [x] **/api routes** — `/api/datev/*` exposes the client; 503 when unconfigured, 401 on auth
+  failure, 502 on upstream DMS errors. *(unit-tested in `server/tests/routes.test.ts`)*
+- [x] **UI lists documents** — `DatevDocuments` fetches `/api/datev/documents` and renders, showing
+  a clear "not configured" state.
+- [ ] **Live DATEVconnect handshake** — `createNodeTransport` reaches a real localhost DATEVconnect.
+  *(integration test only — needs a DATEVconnect install + credentials)*
 
 | Path | Impact | Audit Check |
 |---|---|---|
-| Browser never holds DATEV secrets | Security: secrets must stay server-side | DATEV code lives only in `server/src/datev/`; `app` must not import it; all I/O injected |
-| Token reused across calls | Avoids hammering the token endpoint | `client.test.ts` asserts the token endpoint is hit once for multiple calls |
+| Browser never holds DATEV credentials | Security: the DMS Basic password stays server-side | DATEV code lives only in `server/src/datev/` + `routes/datev.ts`; `app` only imports `DatevDocument` types and calls `/api/datev` |
+| Unconfigured DATEV degrades gracefully | No crash when creds absent | routes return 503; UI shows "nicht konfiguriert" (`routes.test.ts`) |
 
 ## UI (app layer)
 

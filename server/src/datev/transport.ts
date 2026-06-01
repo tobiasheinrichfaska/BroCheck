@@ -1,35 +1,32 @@
-// Real HTTP transport with optional mutual-TLS client certificate — the production
-// implementation of the injected `Transport`. Uses only node: built-ins (no deps).
+// Real HTTP transport for DATEVconnect — the production implementation of the
+// injected `Transport`. Uses only node: built-ins. DATEVconnect serves a self-signed
+// certificate on localhost, so TLS verification can be relaxed via config.
 //
-// This file does real network + TLS, so it is exercised by integration testing, not
-// unit tests. All the request-shaping/auth/mapping logic it feeds lives in the other
-// datev/*.ts modules and IS unit-tested there.
+// Does real network + TLS → exercised by integration testing, not unit tests. The
+// request-shaping/auth/mapping logic it feeds lives in the other datev/*.ts modules
+// and IS unit-tested there.
 
-import { readFileSync } from 'node:fs';
 import https from 'node:https';
+import http from 'node:http';
 import type { DatevConfig, HttpRequest, HttpResponse, Transport } from './types';
 
-/** Build a Transport. If cert/key paths are configured, every request presents the
- *  client certificate (mTLS), as DATEVconnect / api.datev.de require. */
 export function createNodeTransport(config: DatevConfig): Transport {
-  const agent =
-    config.clientCertPath && config.clientKeyPath
-      ? new https.Agent({
-          cert: readFileSync(config.clientCertPath),
-          key: readFileSync(config.clientKeyPath),
-          keepAlive: true,
-        })
-      : undefined;
+  const httpsAgent = new https.Agent({
+    keepAlive: true,
+    rejectUnauthorized: !config.allowSelfSignedTls,
+  });
 
   return (req: HttpRequest): Promise<HttpResponse> =>
     new Promise<HttpResponse>((resolve, reject) => {
       const url = new URL(req.url);
-      const request = https.request(
+      const isHttps = url.protocol === 'https:';
+      const lib = isHttps ? https : http;
+      const request = lib.request(
         url,
         {
           method: req.method,
           headers: req.headers,
-          agent,
+          ...(isHttps ? { agent: httpsAgent } : {}),
         },
         (res) => {
           const chunks: Buffer[] = [];

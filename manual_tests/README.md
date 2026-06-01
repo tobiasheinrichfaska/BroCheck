@@ -17,3 +17,4 @@ screen can confirm (rendering, button behaviour, branch outcomes).
 | File | Area |
 |---|---|
 | [01_checklist_flow.md](01_checklist_flow.md) | Running a checklist: tasks, decisions, branching, completion |
+| [02_datev_documents.md](02_datev_documents.md) | DATEV document panel: unconfigured state + live listing |
