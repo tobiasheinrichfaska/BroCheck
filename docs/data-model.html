@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BroCheck — Data Model</title>
+<style>
+  :root { --bg:#fafafa; --fg:#1c1c1c; --muted:#666; --line:#ddd; --accent:#2b6cb0;
+          --task:#2f855a; --decision:#b7791f; --end:#9b2c2c; --tpl:#2b6cb0; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+         margin: 0; background: var(--bg); color: var(--fg); line-height: 1.5; }
+  main { max-width: 960px; margin: 0 auto; padding: 32px 24px 80px; }
+  h1 { margin-bottom: 4px; }
+  .sub { color: var(--muted); margin-top: 0; }
+  h2 { margin-top: 40px; border-bottom: 2px solid var(--line); padding-bottom: 6px; }
+  h3 { margin-top: 28px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 14px; }
+  th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #eef2f7; }
+  code { background: #eee; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  .req { color: var(--end); font-weight: 600; }
+  .opt { color: var(--muted); }
+  .note { background: #fff8e6; border-left: 4px solid #b7791f; padding: 10px 14px; margin: 16px 0; }
+  .sig { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px;
+         background: #f3f3f3; padding: 2px 6px; border-radius: 4px; }
+  ul.fns li { margin-bottom: 10px; }
+  .legend span { display: inline-block; margin-right: 16px; font-size: 13px; }
+  .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<main>
+  <h1>BroCheck — Data Model</h1>
+  <p class="sub">Self-contained reference, generated from <code>shared/src/model.ts</code> and
+  <code>shared/src/engine.ts</code>. <strong>Regenerate when the model changes.</strong></p>
+
+  <div class="note">
+    BroCheck templates are <strong>directed graphs of nodes</strong> (a decision tree / flow),
+    not flat lists. Branching is data: each node declares where execution goes next. The engine
+    in <code>shared</code> is pure and UI-free.
+  </div>
+
+  <h2>Entities</h2>
+
+  <h3>ChecklistTemplate <span class="opt">(root / persisted)</span></h3>
+  <p>A reusable checklist definition.</p>
+  <table>
+    <tr><th>Field</th><th>Type</th><th>Req?</th><th>Meaning</th></tr>
+    <tr><td><code>id</code></td><td>string</td><td class="req">required</td><td>Stable template identifier.</td></tr>
+    <tr><td><code>name</code></td><td>string</td><td class="req">required</td><td>Display name.</td></tr>
+    <tr><td><code>description</code></td><td>string</td><td class="opt">optional</td><td>Free text.</td></tr>
+    <tr><td><code>version</code></td><td>string</td><td class="req">required</td><td>Semantic version of the template content.</td></tr>
+    <tr><td><code>startNodeId</code></td><td>NodeId</td><td class="req">required</td><td>Entry node of the flow.</td></tr>
+    <tr><td><code>nodes</code></td><td>ChecklistNode[]</td><td class="req">required</td><td>All nodes in the graph.</td></tr>
+  </table>
+
+  <h3>ChecklistNode</h3>
+  <p>Discriminated union on <code>type</code>: <code>task</code> | <code>decision</code> | <code>end</code>.
+  All share base fields below, then add type-specific fields.</p>
+  <table>
+    <tr><th>Base field</th><th>Type</th><th>Req?</th><th>Meaning</th></tr>
+    <tr><td><code>id</code></td><td>NodeId (string)</td><td class="req">required</td><td>Unique within the template.</td></tr>
+    <tr><td><code>title</code></td><td>string</td><td class="req">required</td><td>Shown to the user.</td></tr>
+    <tr><td><code>description</code></td><td>string</td><td class="opt">optional</td><td>Extra guidance.</td></tr>
+    <tr><td><code>showIf</code></td><td>Condition</td><td class="opt">optional</td><td>If present and false-evaluating, the node is skipped.</td></tr>
+  </table>
+
+  <table>
+    <tr><th>Variant</th><th>Extra fields</th><th>Meaning</th></tr>
+    <tr><td><b style="color:var(--task)">TaskNode</b> <code>type:"task"</code></td>
+        <td><code>required: boolean</code>, <code>next?: NodeId</code></td>
+        <td>A step to complete. Linear: proceeds to <code>next</code>. Required tasks reject a falsy answer.</td></tr>
+    <tr><td><b style="color:var(--decision)">DecisionNode</b> <code>type:"decision"</code></td>
+        <td><code>options: DecisionOption[]</code>, <code>next?: NodeId</code></td>
+        <td>Yes/no or multiple-choice branch. The chosen option decides the next node.</td></tr>
+    <tr><td><b style="color:var(--end)">EndNode</b> <code>type:"end"</code></td>
+        <td><code>outcome?: string</code></td>
+        <td>Terminal; reaching it completes that path.</td></tr>
+  </table>
+
+  <h3>DecisionOption</h3>
+  <table>
+    <tr><th>Field</th><th>Type</th><th>Req?</th><th>Meaning</th></tr>
+    <tr><td><code>value</code></td><td>string</td><td class="req">required</td><td>Machine value stored as the answer.</td></tr>
+    <tr><td><code>label</code></td><td>string</td><td class="req">required</td><td>Human label.</td></tr>
+    <tr><td><code>next</code></td><td>NodeId</td><td class="opt">optional</td><td>Jump target; falls through to the node's <code>next</code> if omitted.</td></tr>
+  </table>
+
+  <h3>Condition</h3>
+  <p>Gates node visibility, evaluated against collected answers.</p>
+  <table>
+    <tr><th>Field</th><th>Type</th><th>Req?</th><th>Meaning</th></tr>
+    <tr><td><code>nodeId</code></td><td>NodeId</td><td class="req">required</td><td>Node whose answer is inspected.</td></tr>
+    <tr><td><code>op</code></td><td>'eq' | 'neq' | 'truthy' | 'falsy'</td><td class="req">required</td><td>Comparison operator.</td></tr>
+    <tr><td><code>value</code></td><td>AnswerValue</td><td class="opt">optional</td><td>Compared against for eq/neq; ignored for truthy/falsy.</td></tr>
+  </table>
+
+  <h3>ChecklistRun <span class="opt">(root / persisted — execution state)</span></h3>
+  <p>One execution of a template.</p>
+  <table>
+    <tr><th>Field</th><th>Type</th><th>Req?</th><th>Meaning</th></tr>
+    <tr><td><code>id</code></td><td>string</td><td class="req">required</td><td>Run identifier.</td></tr>
+    <tr><td><code>templateId</code></td><td>string</td><td class="req">required</td><td>The template being executed.</td></tr>
+    <tr><td><code>answers</code></td><td>Record&lt;NodeId, AnswerValue&gt;</td><td class="req">required</td><td>Answers/completions keyed by node id.</td></tr>
+    <tr><td><code>currentNodeId</code></td><td>NodeId | null</td><td class="req">required</td><td>Current node; null once an end node is reached.</td></tr>
+    <tr><td><code>status</code></td><td>'in_progress' | 'completed'</td><td class="req">required</td><td>Run lifecycle state.</td></tr>
+  </table>
+  <p><code>AnswerValue</code> = <code>string | number | boolean | null</code>.</p>
+
+  <h2>Methods of data manipulation (engine)</h2>
+  <p>All pure functions in <code>shared/src/engine.ts</code>. They never mutate inputs.</p>
+  <ul class="fns">
+    <li><span class="sig">createRun(template, id) → ChecklistRun</span><br>
+        Begins a run positioned at <code>template.startNodeId</code>, empty answers, status <code>in_progress</code>.</li>
+    <li><span class="sig">answerNode(template, run, nodeId, value) → ChecklistRun</span><br>
+        Records an answer for the current node and advances. Validates: decision option must exist;
+        required tasks reject falsy values; end nodes take no answer; the run must be on <code>nodeId</code>.
+        Sets status to <code>completed</code> when the next node is null or an end node.</li>
+    <li><span class="sig">resolveNext(template, run, fromId, answer) → NodeId | null</span><br>
+        Follows links from <code>fromId</code> after applying <code>answer</code>, skipping nodes whose
+        <code>showIf</code> excludes them, and returns the first reachable visible node. Throws on cycles.</li>
+    <li><span class="sig">evaluateCondition(condition, answers) → boolean</span><br>
+        Evaluates a <code>Condition</code> (eq/neq/truthy/falsy) against the answers map.</li>
+    <li><span class="sig">isNodeVisible(node, run) → boolean</span><br>
+        True if the node has no <code>showIf</code> or its condition passes.</li>
+    <li><span class="sig">getNode(template, id) → ChecklistNode</span><br>
+        Looks up a node; throws if unknown.</li>
+    <li><span class="sig">getProgress(template, run) → { answered, total }</span><br>
+        Answered nodes vs. total visible non-end nodes (a coarse progress signal).</li>
+    <li><span class="sig">isComplete(run) → boolean</span><br>
+        True when <code>run.status === 'completed'</code>.</li>
+  </ul>
+
+  <h2>Entity-Relationship Map</h2>
+  <div class="legend">
+    <span><span class="swatch" style="background:var(--tpl)"></span>Template</span>
+    <span><span class="swatch" style="background:var(--task)"></span>Task node</span>
+    <span><span class="swatch" style="background:var(--decision)"></span>Decision node</span>
+    <span><span class="swatch" style="background:var(--end)"></span>End node</span>
+  </div>
+  <svg viewBox="0 0 720 420" width="100%" role="img" aria-label="Entity relationship diagram">
+    <defs>
+      <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+        <path d="M0,0 L8,3 L0,6 Z" fill="#555"/>
+      </marker>
+    </defs>
+    <!-- Template -->
+    <rect x="40" y="30" width="160" height="60" rx="8" fill="#e3eefb" stroke="var(--tpl)"/>
+    <text x="120" y="56" text-anchor="middle" font-size="14" font-weight="bold">ChecklistTemplate</text>
+    <text x="120" y="74" text-anchor="middle" font-size="11" fill="#555">startNodeId, nodes[]</text>
+
+    <!-- Node (generic) -->
+    <rect x="300" y="30" width="150" height="60" rx="8" fill="#eee" stroke="#888"/>
+    <text x="375" y="56" text-anchor="middle" font-size="14" font-weight="bold">ChecklistNode</text>
+    <text x="375" y="74" text-anchor="middle" font-size="11" fill="#555">id, title, showIf?</text>
+
+    <!-- Task / Decision / End -->
+    <rect x="300" y="140" width="150" height="46" rx="8" fill="#e6f4ec" stroke="var(--task)"/>
+    <text x="375" y="168" text-anchor="middle" font-size="13" fill="var(--task)">TaskNode → next</text>
+
+    <rect x="300" y="210" width="150" height="46" rx="8" fill="#fbf0d9" stroke="var(--decision)"/>
+    <text x="375" y="238" text-anchor="middle" font-size="13" fill="var(--decision)">DecisionNode</text>
+
+    <rect x="300" y="280" width="150" height="46" rx="8" fill="#fbe6e6" stroke="var(--end)"/>
+    <text x="375" y="308" text-anchor="middle" font-size="13" fill="var(--end)">EndNode</text>
+
+    <!-- Option -->
+    <rect x="540" y="210" width="150" height="46" rx="8" fill="#fff5e0" stroke="var(--decision)"/>
+    <text x="615" y="232" text-anchor="middle" font-size="13">DecisionOption</text>
+    <text x="615" y="248" text-anchor="middle" font-size="11" fill="#555">value, next?</text>
+
+    <!-- Condition -->
+    <rect x="540" y="100" width="150" height="46" rx="8" fill="#f0eafb" stroke="#6b46c1"/>
+    <text x="615" y="122" text-anchor="middle" font-size="13">Condition</text>
+    <text x="615" y="138" text-anchor="middle" font-size="11" fill="#555">nodeId, op, value?</text>
+
+    <!-- Run -->
+    <rect x="40" y="300" width="160" height="60" rx="8" fill="#e3eefb" stroke="var(--tpl)"/>
+    <text x="120" y="326" text-anchor="middle" font-size="14" font-weight="bold">ChecklistRun</text>
+    <text x="120" y="344" text-anchor="middle" font-size="11" fill="#555">templateId, currentNodeId</text>
+
+    <!-- edges -->
+    <line x1="200" y1="60" x2="300" y2="60" stroke="#555" marker-end="url(#arrow)"/>
+    <text x="250" y="52" text-anchor="middle" font-size="10" fill="#555">contains 1..*</text>
+
+    <line x1="375" y1="90" x2="375" y2="140" stroke="#888" marker-end="url(#arrow)"/>
+    <line x1="375" y1="90" x2="375" y2="210" stroke="#888" marker-end="url(#arrow)" opacity="0.5"/>
+    <line x1="375" y1="90" x2="375" y2="280" stroke="#888" marker-end="url(#arrow)" opacity="0.5"/>
+
+    <line x1="450" y1="233" x2="540" y2="233" stroke="var(--decision)" marker-end="url(#arrow)"/>
+    <text x="495" y="226" text-anchor="middle" font-size="10" fill="#555">has 1..*</text>
+
+    <line x1="450" y1="125" x2="450" y2="125" stroke="none"/>
+    <line x1="450" y1="60" x2="540" y2="115" stroke="#6b46c1" marker-end="url(#arrow)"/>
+    <text x="510" y="80" text-anchor="middle" font-size="10" fill="#6b46c1">showIf 0..1</text>
+
+    <!-- next references (dashed back to nodes) -->
+    <line x1="615" y1="256" x2="450" y2="300" stroke="var(--decision)" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+    <text x="540" y="290" text-anchor="middle" font-size="10" fill="#555">next → NodeId</text>
+
+    <!-- run → template -->
+    <line x1="120" y1="300" x2="120" y2="90" stroke="var(--tpl)" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+    <text x="135" y="200" text-anchor="start" font-size="10" fill="#555">templateId</text>
+    <!-- run → current node -->
+    <line x1="200" y1="330" x2="300" y2="200" stroke="var(--tpl)" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+    <text x="250" y="280" text-anchor="middle" font-size="10" fill="#555">currentNodeId</text>
+  </svg>
+
+  <h3>Relationship table</h3>
+  <table>
+    <tr><th>From</th><th>Field</th><th>To</th><th>Cardinality</th></tr>
+    <tr><td>ChecklistTemplate</td><td>nodes</td><td>ChecklistNode</td><td>1 → 1..*</td></tr>
+    <tr><td>ChecklistTemplate</td><td>startNodeId</td><td>ChecklistNode</td><td>1 → 1 (ref)</td></tr>
+    <tr><td>ChecklistNode</td><td>showIf.nodeId</td><td>ChecklistNode</td><td>0..1 → 1 (ref)</td></tr>
+    <tr><td>TaskNode</td><td>next</td><td>ChecklistNode</td><td>0..1 → 1 (ref)</td></tr>
+    <tr><td>DecisionNode</td><td>options</td><td>DecisionOption</td><td>1 → 1..*</td></tr>
+    <tr><td>DecisionNode</td><td>next</td><td>ChecklistNode</td><td>0..1 → 1 (ref)</td></tr>
+    <tr><td>DecisionOption</td><td>next</td><td>ChecklistNode</td><td>0..1 → 1 (ref)</td></tr>
+    <tr><td>ChecklistRun</td><td>templateId</td><td>ChecklistTemplate</td><td>1 → 1 (ref)</td></tr>
+    <tr><td>ChecklistRun</td><td>currentNodeId</td><td>ChecklistNode</td><td>0..1 → 1 (ref)</td></tr>
+    <tr><td>ChecklistRun</td><td>answers (keys)</td><td>ChecklistNode</td><td>0..* → 1 (ref)</td></tr>
+  </table>
+
+  <h2>Factory defaults (Werkseinstellungen)</h2>
+  <p><strong>None.</strong> BroCheck ships with no seeded, persisted data. The only built-in
+  content is a hard-coded <em>demo</em> template inside <code>app/src/App.tsx</code>, used purely
+  to exercise the UI; it is not stored, editable, or reset — it is illustrative only. Real template
+  storage and DATEV-backed data are not yet implemented (see project CLAUDE.md "Open / deferred items").</p>
+
+  <p class="sub">Last generated: 2026-06-01 (initial model).</p>
+</main>
+</body>
+</html>

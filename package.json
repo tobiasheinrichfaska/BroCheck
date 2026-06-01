@@ -1,0 +1,22 @@
+{
+  "name": "brocheck",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Checklist manager like DATEV Pro Check, with complex branching logic (yes/no decisions, conditional rules).",
+  "license": "AGPL-3.0-or-later",
+  "author": "Tobias Heinrich <tobias.a.w.heinrich@gmail.com>",
+  "workspaces": [
+    "shared",
+    "server",
+    "app"
+  ],
+  "scripts": {
+    "test": "npm run test --workspace shared",
+    "dev:server": "npm run dev --workspace server",
+    "dev:app": "npm run dev --workspace app",
+    "build": "npm run build --workspace shared && npm run build --workspace app"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  }
+}

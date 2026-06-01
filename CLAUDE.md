@@ -1,0 +1,119 @@
+# CLAUDE.md — BroCheck
+
+> Workspace-wide conventions (language, git, build, architecture, testing, collaboration):
+> [`c:\skripte\private\general stuff\CLAUDE.md`](../../private/general%20stuff/CLAUDE.md)
+
+---
+
+## Project overview
+
+Checklist manager like DATEV Pro Check, but driven by **complex branching logic** —
+yes/no decisions, conditional steps, and rule-based flows instead of flat lists.
+Reads from the **DATEV Dokumentenablage**.
+
+**Platform:** web (desktop browser) + local Node backend
+**Language:** TypeScript
+**Architecture:** npm-workspaces monorepo. A UI-free **logic engine** (`shared`) is the
+core; a **Node/Express backend** (`server`) is the only component that talks to DATEV
+(OAuth2 + mutual TLS — secrets must stay server-side); a **React/Vite SPA** (`app`)
+renders the current node and dispatches answers back into the engine. No business logic
+lives in the UI.
+
+### Why a backend (not a pure SPA)
+
+DATEV document access needs a confidential client: OAuth2 plus a client certificate
+(DATEVconnect locally or `api.datev.de`). A browser cannot hold those secrets or present
+an mTLS certificate, so DATEV access is proxied through `server/`. The browser only ever
+calls our own `/api`.
+
+---
+
+## Project Directory
+
+| File/Folder | Purpose |
+|---|---|
+| `package.json` | Root npm-workspaces manifest; aggregate scripts (`test`, `dev:*`, `build`) |
+| `.prettierrc.json` | Formatting config |
+| `.gitignore` | Git ignore rules (incl. DATEV secrets: `*.pem`, `*.p12`, `datev.config.json`) |
+| `README.md` | Overview, architecture diagram, dev commands |
+| `FEATURES_REQUIRED.md` | Critical user paths the audit validates end-to-end |
+| `docs/data-model.html` | Self-contained data-model reference (regenerate when the model changes) |
+| `shared/` | **Logic layer** — data model + branching engine. No UI, no I/O. |
+| `shared/src/model.ts` | Types: `ChecklistTemplate`, `ChecklistNode` (task/decision/end), `Condition`, `ChecklistRun` |
+| `shared/src/engine.ts` | Pure engine: `createRun`, `answerNode`, `resolveNext`, `evaluateCondition`, `getProgress`, `isComplete` |
+| `shared/src/index.ts` | Barrel export |
+| `shared/tests/engine.test.ts` | Vitest suite: linear flow, branching, conditional skip, required tasks, cycles |
+| `server/` | **Backend** — Express API; only component that reaches DATEV |
+| `server/src/index.ts` | Express app, `/api/health`, template/run endpoints (in-memory placeholder) |
+| `server/src/datev/client.ts` | DATEV client (OAuth2 + mTLS) — typed placeholder, not yet implemented |
+| `app/` | **UI layer** — React/Vite SPA |
+| `app/src/main.tsx` | React entry point |
+| `app/src/App.tsx` | Renders current node, dispatches to `@brocheck/shared`; holds no rules |
+| `app/vite.config.ts` | Vite config; proxies `/api` → backend |
+| `app/index.html` | SPA host page |
+| `manual_tests/` | Human-tester instructions (see workspace convention) |
+
+---
+
+## Development Server Ports
+
+| Server | Port |
+|---|---|
+| `app` (Vite UI) | 5178 |
+| `server` (Express API) | 5179 |
+
+The UI proxies `/api` to the backend, so open **http://localhost:5178** during development.
+Per workspace rules, kill any process on a port before restarting, and ask before starting
+a web server.
+
+```bash
+npm install
+npm run test          # engine unit tests
+npm run dev:server    # backend :5179
+npm run dev:app       # UI :5178
+```
+
+---
+
+## Data Model
+
+The authoritative reference is [`docs/data-model.html`](docs/data-model.html) — a
+self-contained page documenting every entity, the engine functions, the entity-relationship
+map, and factory defaults. **Regenerate it from `shared/src/` whenever the model changes.**
+
+---
+
+## Dependency notes (deviation from pinned baseline)
+
+The workspace baseline (`arbeitszeitplaner-versions.md`) pins `react 19.1.0` + `react-dom
+^19.2.6` and `@vitejs/plugin-react ^4` — those are tuned for the **Expo / React Native**
+ecosystem, where React Native is the renderer and `react-dom` is unused. BroCheck is a
+**plain web SPA**, so:
+
+- `react` and `react-dom` are kept at a **matching** `^19.2.6` — a mismatched pair breaks at
+  runtime in the browser (react-dom calls react internals directly).
+- `@vitejs/plugin-react` is `^6` because v4 does not support Vite 8 (the pinned Vite major).
+
+These deviations are web-only and do not affect any Expo project.
+
+## Architecture rules (project-specific)
+
+- **All checklist logic stays in `shared/`** and must be covered by unit tests before a
+  feature is considered done. The UI and server import it; they never re-implement rules.
+- **All DATEV access stays in `server/src/datev/`.** The `app` package must never import
+  DATEV code or hold credentials. Secrets are git-ignored.
+- **Data-driven:** adding a checklist behaviour means adding template/condition data or a
+  new `Condition` operator — not new control flow in the UI.
+
+---
+
+## Open / deferred items
+
+- DATEV OAuth2 + mTLS authentication and `listDocuments` are typed placeholders only.
+- Backend persistence is in-memory; no template store or run persistence yet.
+- UI is a single demo flow; no template editor or DATEV document binding yet.
+- `docs/data-model.html` shipped with the initial model — keep in sync.
+
+---
+
+*Last updated: 2026-06-01 — initial project foundation.*

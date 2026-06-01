@@ -1,0 +1,21 @@
+node_modules/
+dist/
+build/
+.env
+.env.local
+.vscode/
+.DS_Store
+*.swp
+*.swo
+*~
+.idea/
+.npm
+.eslintcache
+coverage/
+.vite/
+
+# DATEV secrets — never commit certificates or credentials
+*.pem
+*.pfx
+*.p12
+datev.config.json
