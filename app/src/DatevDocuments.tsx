@@ -7,6 +7,7 @@ import type { DatevDocument } from '@brocheck/shared';
 type State =
   | { kind: 'loading' }
   | { kind: 'not_configured' }
+  | { kind: 'license_missing'; message: string }
   | { kind: 'error'; message: string }
   | { kind: 'ready'; documents: DatevDocument[] };
 
@@ -19,6 +20,10 @@ export function DatevDocuments() {
       .then(async (res) => {
         if (cancelled) return;
         if (res.status === 503) return setState({ kind: 'not_configured' });
+        if (res.status === 402) {
+          const body = (await res.json().catch(() => ({}))) as { message?: string };
+          return setState({ kind: 'license_missing', message: body.message ?? '' });
+        }
         if (!res.ok) return setState({ kind: 'error', message: `HTTP ${res.status}` });
         setState({ kind: 'ready', documents: (await res.json()) as DatevDocument[] });
       })
@@ -36,6 +41,13 @@ export function DatevDocuments() {
         <p style={{ color: '#666' }}>
           DATEV ist nicht konfiguriert. Setze <code>DATEV_BASE_URL</code>, <code>DATEV_USER</code> und{' '}
           <code>DATEV_PASSWORD</code> für den Server.
+        </p>
+      )}
+      {state.kind === 'license_missing' && (
+        <p style={{ color: '#b7791f' }}>
+          DATEVconnect Dokumentenmanagement-Lizenz fehlt — Produkt <strong>63218</strong> bestellen,
+          um die Dokumentenablage freizuschalten.
+          {state.message ? <><br /><small style={{ color: '#666' }}>{state.message}</small></> : null}
         </p>
       )}
       {state.kind === 'error' && <p style={{ color: '#9b2c2c' }}>Fehler: {state.message}</p>}

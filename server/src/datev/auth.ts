@@ -9,7 +9,10 @@ export function basicAuthHeader(username: string, password: string): string {
   return `Basic ${encoded}`;
 }
 
-/** Convenience: header value from a config. */
+/** Convenience: header value from a config. Requires Basic credentials. */
 export function authHeaderFor(config: DatevConfig): string {
+  if (!config.username || !config.password) {
+    throw new Error('authHeaderFor requires username and password');
+  }
   return basicAuthHeader(config.username, config.password);
 }

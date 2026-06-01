@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DatevClient } from '../src/datev/client';
-import { DatevAuthError, DatevError, type DatevConfig } from '../src/datev/types';
+import { DatevAuthError, DatevError, DatevLicenseError, type DatevConfig } from '../src/datev/types';
 import { makeTransport } from './helpers';
 
 const config: DatevConfig = {
@@ -118,5 +118,44 @@ describe('DatevClient error handling', () => {
     const ft = makeTransport([{ status: 200, body: [{ description: 'no id' }] }]);
     const client = new DatevClient(config, { transport: ft.transport });
     await expect(client.listDocuments()).rejects.toBeInstanceOf(DatevError);
+  });
+
+  it('throws DatevLicenseError on a 200 body that is a "No License" envelope', async () => {
+    const ft = makeTransport([
+      {
+        status: 200,
+        body: {
+          error_description:
+            'No License found for component K0001928 ... product number 63218 ...',
+          request_id: 'abc',
+        },
+      },
+    ]);
+    const client = new DatevClient(config, { transport: ft.transport });
+    await expect(client.getInfo()).rejects.toBeInstanceOf(DatevLicenseError);
+  });
+
+  it('throws DatevLicenseError when a 403 carries a license envelope', async () => {
+    const ft = makeTransport([{ status: 403, body: { error_description: 'Keine Lizenz vorhanden' } }]);
+    const client = new DatevClient(config, { transport: ft.transport });
+    await expect(client.listDocuments()).rejects.toBeInstanceOf(DatevLicenseError);
+  });
+
+  it('throws a plain DatevError for a non-license error envelope', async () => {
+    const ft = makeTransport([{ status: 200, body: { error_description: 'Something else broke' } }]);
+    const client = new DatevClient(config, { transport: ft.transport });
+    const p = client.getInfo();
+    await expect(p).rejects.toBeInstanceOf(DatevError);
+    await expect(p).rejects.not.toBeInstanceOf(DatevLicenseError);
+  });
+});
+
+describe('DatevClient SSO mode (no credentials)', () => {
+  it('sends NO Authorization header when configured without username/password', async () => {
+    const ft = makeTransport([{ status: 200, body: [] }]);
+    const client = new DatevClient({ baseUrl: config.baseUrl }, { transport: ft.transport });
+    await client.listDocuments();
+    expect(ft.requests[0].headers.Authorization).toBeUndefined();
+    expect(ft.requests[0].headers.Accept).toBe('application/json');
   });
 });

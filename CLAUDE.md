@@ -51,12 +51,14 @@ calls our own `/api`.
 | `server/src/app.ts` | `createApp({datevClient, spaHtml})` factory: `/api/health`, mounts `/api/datev`, serves SPA when bundled |
 | `server/src/spa.ts` | `loadSpaHtml()` — SEA embedded asset (exe) / disk (`node`) / null (dev) |
 | `server/scripts/datev-smoketest.ts` | `datev:check` — CLI connectivity test against a live DATEVconnect |
-| `server/src/datev/types.ts` | Injectable `Transport`, `DatevConfig` (Basic auth), `DatevError`/`DatevAuthError` |
+| `server/src/datev/types.ts` | Injectable `Transport`, `DatevConfig` (optional creds), `DatevError`/`DatevAuthError`/`DatevLicenseError` |
 | `server/src/datev/endpoints.ts` | **Data-driven** endpoint catalog (DMS v2) + `buildPath`/`buildUrl` |
 | `server/src/datev/mapping.ts` | **Declarative** `FieldRule` sets (nested dot-paths + `arrayOf`) + `applyMapping`/`mapArray` |
 | `server/src/datev/auth.ts` | `basicAuthHeader`/`authHeaderFor` — HTTP Basic (DATEVconnect) |
 | `server/src/datev/client.ts` | `DatevClient` — getInfo/listDomains/listDocuments/getDocument/listStructureItems/getDocumentFile |
-| `server/src/datev/transport.ts` | `createNodeTransport` — node:https, self-signed-TLS-tolerant; integration-only |
+| `server/src/datev/transport.ts` | `createNodeTransport` — node:https (Basic), self-signed-TLS-tolerant; integration-only |
+| `server/src/datev/sso-transport.ts` | `createCurlSsoTransport` — Windows SSO via `curl.exe --negotiate`; `parseCurlResponse` (pure, tested) |
+| `server/src/datev/from-env.ts` | `datevClientFromEnv()` — builds the client + picks auth mode (sso/basic) |
 | `server/src/datev/index.ts` | DATEV barrel export |
 | `server/src/routes/datev.ts` | `createDatevRouter` — `/api/datev/*` routes; 503/401/502 error mapping |
 | `server/tests/` | Vitest: endpoints, mapping, auth, client, routes (fake transport/client) — 47 tests |
@@ -160,11 +162,24 @@ only when `DATEV_*` env is present).
 
 ## DATEV target
 
-BroCheck targets the **local DATEVconnect DMS API v2** (spec: `docs/document management-2.3.1.*`),
-authenticated with **HTTP Basic** over `https://localhost:58452/datev/api/dms/v2` (no OAuth2, no
-mTLS). Configure the server via env: `DATEV_BASE_URL`, `DATEV_USER`, `DATEV_PASSWORD`,
-`DATEV_ALLOW_SELF_SIGNED=true` (localhost self-signed cert). Without those, `/api/datev/*` returns
-503 and the UI shows "nicht konfiguriert".
+BroCheck targets the **local DATEVconnect DMS API v2** (spec: `docs/document management-2.3.1.*`)
+over `https://localhost:58452/datev/api/dms/v2`. The server offers **Negotiate, NTLM and Basic**
+(confirmed on the live install). Two auth modes, selected by env:
+
+- **Windows SSO (recommended): `DATEV_AUTH=sso`** — authenticates as the current Windows user via
+  `curl.exe --negotiate -u :`; **no credentials stored or typed**. Needs only `DATEV_BASE_URL`
+  (+ `DATEV_ALLOW_SELF_SIGNED=true`).
+- **Basic: `DATEV_USER` + `DATEV_PASSWORD`** — must be the **UPN** form (`user@domain.local`); the
+  short logon name returns 404.
+
+Without config, `/api/datev/*` returns 503 and the UI shows "nicht konfiguriert".
+
+⚠️ **License blocker (current install):** authentication works, but the DMS component is **not
+licensed** — `/info` returns *"No License found for component K0001928 … order DATEVconnect
+Dokumentenmanagement (product 63218)"*. Until that license is activated in DATEV, every DMS
+endpoint returns this; BroCheck surfaces it as `DatevLicenseError` → HTTP **402** → a clear
+"Lizenz fehlt (Produkt 63218)" message in the UI. This is a DATEV purchase/admin action, not a
+code change.
 
 ## Open / deferred items
 

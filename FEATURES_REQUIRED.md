@@ -18,8 +18,12 @@
 
 ## DATEV integration (server layer) — DATEVconnect DMS API v2
 
-- [x] **Basic auth** — `Authorization: Basic <base64(user:pass)>` header is built from config.
-  *(unit-tested in `server/tests/auth.test.ts`)*
+- [x] **Auth: Windows SSO + Basic** — SSO (`DATEV_AUTH=sso`) authenticates as the current Windows
+  user via `curl.exe --negotiate` (no stored creds; server offers Negotiate/NTLM/Basic). Basic
+  builds `Authorization: Basic <base64(UPN:pass)>`. *(auth + SSO-parser unit tests; client asserts
+  no auth header in SSO mode)*
+- [x] **License-aware errors** — a "No License / K0001928 / 63218" envelope (200 or 4xx) becomes
+  `DatevLicenseError` → route 402 → UI shows "Lizenz fehlt (Produkt 63218)". *(client + route tests)*
 - [x] **Data-driven requests** — endpoint descriptors + declarative field-rule mapping (nested
   dot-paths + `arrayOf`) turn DMS JSON into typed `DatevDocument`/`DatevDomain`/`DatevStructureItem`.
   *(unit-tested)*

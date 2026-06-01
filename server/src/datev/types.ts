@@ -26,9 +26,10 @@ export type Transport = (req: HttpRequest) => Promise<HttpResponse>;
 export interface DatevConfig {
   /** DATEVconnect DMS base, e.g. https://localhost:58452/datev/api/dms/v2 */
   baseUrl: string;
-  /** HTTP Basic auth user/password for DATEVconnect. */
-  username: string;
-  password: string;
+  /** HTTP Basic auth user/password (UPN form, e.g. user@domain). Omitted for SSO,
+   *  where the SSO transport authenticates as the current Windows user (Negotiate). */
+  username?: string;
+  password?: string;
   /** Accept DATEVconnect's self-signed localhost TLS certificate (dev/on-prem). */
   allowSelfSignedTls?: boolean;
 }
@@ -44,10 +45,20 @@ export class DatevError extends Error {
   }
 }
 
-/** Raised on a 401 from DATEVconnect (bad/missing Basic credentials). */
+/** Raised on a 401 from DATEVconnect (bad/missing credentials). */
 export class DatevAuthError extends DatevError {
   constructor(message: string, status?: number, body?: string) {
     super(message, status, body);
     this.name = 'DatevAuthError';
+  }
+}
+
+/** Raised when DATEVconnect reports a missing license for the requested component
+ *  (e.g. "DATEVconnect Dokumentenmanagement", product 63218). Authentication
+ *  succeeded, but the feature is not licensed on the installation. */
+export class DatevLicenseError extends DatevError {
+  constructor(message: string, status?: number, body?: string) {
+    super(message, status, body);
+    this.name = 'DatevLicenseError';
   }
 }

@@ -41,6 +41,40 @@ If DATEVconnect rejects the credentials, the panel shows "Fehler: HTTP 401" (not
 
 ---
 
+## MT-08: Windows SSO (no credentials)
+
+**Preconditions:** Running on the DATEV workstation, logged in as a DATEV user. `curl.exe`
+present (Windows 10/11).
+
+**Steps:**
+1. Start the backend with SSO and no user/password:
+```powershell
+$env:DATEV_BASE_URL = "https://localhost:58452/datev/api/dms/v2"
+$env:DATEV_AUTH = "sso"; $env:DATEV_ALLOW_SELF_SIGNED = "true"
+npm run datev:check
+```
+
+**Expected:** It authenticates as the current Windows user with **no password entered**. If the
+DMS license is present → "✅ DATEVconnect reachable…". If not → "⚠ … NOT licensed … product 63218"
+(exit code 3). Either way, reaching this point proves passwordless SSO works.
+
+---
+
+## MT-09: License-missing message in the UI
+
+**Preconditions:** DATEV configured (SSO or Basic) on an install where DATEVconnect
+Dokumentenmanagement (product 63218) is **not** licensed.
+
+**Steps:**
+1. Open the BroCheck UI and scroll to the DATEV section.
+
+**Expected:** An amber message: "DATEVconnect Dokumentenmanagement-Lizenz fehlt — Produkt **63218**
+bestellen…". (Not obvious: this is distinct from the grey "nicht konfiguriert" and the red generic
+error — it specifically means auth succeeded but the feature isn't licensed. The backend returns
+HTTP 402 here.)
+
+---
+
 ## MT-07: Backend DATEV endpoint directly
 
 **Preconditions:** Backend configured as in MT-06.

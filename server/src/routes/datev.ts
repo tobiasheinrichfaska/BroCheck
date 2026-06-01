@@ -4,7 +4,7 @@
 
 import { Router, type Request, type Response } from 'express';
 import type { DatevClient } from '../datev/client';
-import { DatevAuthError, DatevError } from '../datev/types';
+import { DatevAuthError, DatevError, DatevLicenseError } from '../datev/types';
 
 export interface DatevRouterDeps {
   /** The configured client, or null when DATEV credentials are absent. */
@@ -22,7 +22,10 @@ export function createDatevRouter(deps: DatevRouterDeps): Router {
     try {
       res.json(await fn(deps.client));
     } catch (err) {
-      if (err instanceof DatevAuthError) {
+      if (err instanceof DatevLicenseError) {
+        // 402 Payment Required — the DMS component needs a license (product 63218).
+        res.status(402).json({ error: 'license_missing', message: err.message });
+      } else if (err instanceof DatevAuthError) {
         res.status(401).json({ error: 'DATEV authentication failed' });
       } else if (err instanceof DatevError) {
         // Upstream DMS error → 502 unless it carried an explicit status.

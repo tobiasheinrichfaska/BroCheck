@@ -4,3 +4,5 @@ export * from './mapping';
 export * from './auth';
 export * from './client';
 export { createNodeTransport } from './transport';
+export { createCurlSsoTransport, parseCurlResponse } from './sso-transport';
+export { datevClientFromEnv, type DatevAuthMode, type DatevEnvResult } from './from-env';

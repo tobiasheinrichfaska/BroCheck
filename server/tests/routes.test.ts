@@ -3,7 +3,7 @@ import express from 'express';
 import request from 'supertest';
 import { createDatevRouter } from '../src/routes/datev';
 import type { DatevClient } from '../src/datev/client';
-import { DatevAuthError, DatevError } from '../src/datev/types';
+import { DatevAuthError, DatevError, DatevLicenseError } from '../src/datev/types';
 
 function appWith(client: Partial<DatevClient> | null) {
   const app = express();
@@ -66,6 +66,14 @@ describe('error mapping', () => {
     const client = { getInfo: async () => { throw new DatevAuthError('nope', 401); } };
     const res = await request(appWith(client)).get('/api/datev/info');
     expect(res.status).toBe(401);
+  });
+
+  it('maps DatevLicenseError → 402 with a license_missing payload', async () => {
+    const client = { getInfo: async () => { throw new DatevLicenseError('No License ... 63218'); } };
+    const res = await request(appWith(client)).get('/api/datev/info');
+    expect(res.status).toBe(402);
+    expect(res.body.error).toBe('license_missing');
+    expect(res.body.message).toMatch(/63218/);
   });
 
   it('maps a DatevError with status → that status', async () => {
