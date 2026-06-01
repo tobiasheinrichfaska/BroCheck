@@ -143,15 +143,15 @@ with esbuild (`dist\server.cjs`) → generate the SEA blob (embeds `index.html` 
 copy the Node runtime to `BroCheck.exe` → inject the blob with `postject`. The exe embeds the
 UI; **no DATEV secrets are baked in** — they come from environment variables at launch.
 
-**Deploy:** copy `dist\BroCheck.exe` to the DATEV workstation and run it with the DATEV env set:
+**Deploy:** copy `dist\BroCheck.exe` to the DATEV workstation. With the smart defaults, the
+localhost case needs only the base URL (⇒ SSO + self-signed trusted automatically):
 
 ```powershell
 $env:DATEV_BASE_URL = "https://localhost:58452/datev/api/dms/v2"
-$env:DATEV_USER = "<dms-user>"
-$env:DATEV_PASSWORD = "<dms-password>"
-$env:DATEV_ALLOW_SELF_SIGNED = "true"
 .\BroCheck.exe                       # UI + API on http://localhost:5179 (override with $env:PORT)
 ```
+(Use Basic instead by setting `DATEV_USER`/`DATEV_PASSWORD` (UPN); for a non-localhost host with a
+self-signed cert, add `DATEV_ALLOW_SELF_SIGNED=true`.)
 
 **Before deploying, validate connectivity** with the feasibility test (from source, on the
 DATEV machine): `npm run datev:check` (exit 0 = reachable, 1 = call failed, 2 = not configured).
@@ -179,16 +179,17 @@ When adding endpoints later, the **only** permitted write is creating a NEW docu
 ## DATEV target
 
 BroCheck targets the **local DATEVconnect DMS API v2** (spec: `docs/document management-2.3.1.*`)
-over `https://localhost:58452/datev/api/dms/v2`. The server offers **Negotiate, NTLM and Basic**
-(confirmed on the live install). Two auth modes, selected by env:
+over `https://localhost:58452/datev/api/dms/v2`. The server offers **Negotiate, NTLM and Basic** (confirmed on the live install).
 
-- **Windows SSO (recommended): `DATEV_AUTH=sso`** — authenticates as the current Windows user via
-  `curl.exe --negotiate -u :`; **no credentials stored or typed**. Needs only `DATEV_BASE_URL`
-  (+ `DATEV_ALLOW_SELF_SIGNED=true`).
-- **Basic: `DATEV_USER` + `DATEV_PASSWORD`** — must be the **UPN** form (`user@domain.local`); the
-  short logon name returns 404.
+**Smart defaults (see `from-env.ts`):** a bare `DATEV_BASE_URL=https://localhost:58452/datev/api/dms/v2`
+just works — no other env needed.
+- **Auth:** explicit `DATEV_AUTH=sso|basic` wins; otherwise inferred — **credentials present
+  (`DATEV_USER`) ⇒ Basic, none ⇒ SSO** (passwordless Windows user via `curl.exe --negotiate`).
+  Basic credentials must be the **UPN** form (`user@domain.local`); the short logon name returns 404.
+- **TLS:** explicit `DATEV_ALLOW_SELF_SIGNED=true|false` wins; otherwise the self-signed cert is
+  **trusted only for a loopback host** (localhost/127.0.0.1/::1) and **strict for any LAN host**.
 
-Without config, `/api/datev/*` returns 503 and the UI shows "nicht konfiguriert".
+Without `DATEV_BASE_URL`, `/api/datev/*` returns 503 and the UI shows "nicht konfiguriert".
 
 ⚠️ **License blocker (current install):** authentication works, but the DMS component is **not
 licensed** — `/info` returns *"No License found for component K0001928 … order DATEVconnect

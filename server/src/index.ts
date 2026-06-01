@@ -15,6 +15,10 @@ app.listen(PORT, () => {
   console.log(`BroCheck listening on http://localhost:${PORT}`);
   console.log(`  UI:    ${spaHtml ? `served at http://localhost:${PORT}/` : 'not bundled (use the Vite dev server)'}`);
   console.log(
-    `  DATEV: ${datev.client ? `configured (auth=${datev.mode})` : `NOT configured — ${datev.reason}`}`,
+    `  DATEV: ${
+      datev.client
+        ? `configured (auth=${datev.mode}, self-signed TLS ${datev.allowSelfSignedTls ? 'trusted' : 'strict'})`
+        : `NOT configured — ${datev.reason}`
+    }`,
   );
 });
