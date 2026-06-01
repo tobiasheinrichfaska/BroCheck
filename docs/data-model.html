@@ -277,8 +277,20 @@
   <code>from</code> supports nested dot-paths (<code>folder.id</code>); <code>arrayOf</code> maps a nested
   array with another rule set (so a Domain maps its <code>folders[]</code>, each its <code>registers[]</code>).</p>
 
+  <div class="note">
+    <strong>READ + APPEND-ONLY invariant.</strong> Existing DATEV data is never changed or deleted —
+    only reading and saving NEW files are allowed. Enforced in code: <code>HttpMethod</code> is
+    <code>GET|POST</code> only (no PUT/PATCH/DELETE), endpoints declare <code>effect: 'read'|'create'</code>,
+    and <code>assertReadOrAppendOnly()</code> guards every request (throws <code>DatevImmutableError</code>).
+  </div>
+
   <h3>Methods (server/src/datev)</h3>
   <ul class="fns">
+    <li><span class="sig">assertReadOrAppendOnly(descriptor)</span> — policy tripwire run before every
+        request; permits GET-read and POST-create only, else throws <code>DatevImmutableError</code>.</li>
+    <li><span class="sig">discoverDatevConnect() → DiscoveryHit[]</span> — scan the local /24 for a
+        DATEVconnect server (pure helpers <span class="sig">hostsForIpv4</span> /
+        <span class="sig">isDatevConnectInfoResponse</span>).</li>
     <li><span class="sig">basicAuthHeader(user, pass) → string</span> / <span class="sig">authHeaderFor(config)</span>
         — build the <code>Authorization: Basic …</code> header.</li>
     <li><span class="sig">applyMapping&lt;T&gt;(raw, rules) → T</span> / <span class="sig">mapArray&lt;T&gt;(raw, rules) → T[]</span>

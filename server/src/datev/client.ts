@@ -12,7 +12,7 @@ import type {
   DatevStructureItem,
 } from '@brocheck/shared';
 import { basicAuthHeader } from './auth';
-import { buildUrl, ENDPOINTS, type EndpointDescriptor } from './endpoints';
+import { assertReadOrAppendOnly, buildUrl, ENDPOINTS, type EndpointDescriptor } from './endpoints';
 import {
   applyMapping,
   mapArray,
@@ -103,6 +103,9 @@ export class DatevClient {
     query: Record<string, string | number | undefined> = {},
     accept = 'application/json',
   ): Promise<HttpResponse> {
+    // Tripwire: never let a request change or delete DATEV data (read + append-only).
+    assertReadOrAppendOnly(descriptor);
+
     const headers: Record<string, string> = { Accept: accept };
     if (this.authHeader) headers.Authorization = this.authHeader;
 

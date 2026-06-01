@@ -15,6 +15,7 @@
     "dev:server": "npm run dev --workspace server",
     "dev:app": "npm run dev --workspace app",
     "datev:check": "npm run datev:check --workspace server",
+    "datev:discover": "npm run datev:discover --workspace server",
     "build": "npm run build --workspace shared && npm run build --workspace app",
     "build:exe": "powershell -ExecutionPolicy Bypass -File build.ps1"
   },

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { buildPath, buildUrl, ENDPOINTS } from '../src/datev/endpoints';
+import { assertReadOrAppendOnly, buildPath, buildUrl, ENDPOINTS, type EndpointDescriptor } from '../src/datev/endpoints';
+import { DatevImmutableError } from '../src/datev/types';
 
 const BASE = 'https://localhost:58452/datev/api/dms/v2';
 
@@ -58,5 +59,28 @@ describe('ENDPOINTS catalog', () => {
       expect(ep.method).toBe('GET');
       expect(ep.path.startsWith('/')).toBe(true);
     }
+  });
+});
+
+describe('read + append-only policy', () => {
+  it('every endpoint is read or create (never update/delete)', () => {
+    for (const ep of Object.values(ENDPOINTS)) {
+      expect(['read', 'create']).toContain(ep.effect);
+    }
+  });
+
+  it('allows GET reads and POST creates', () => {
+    expect(() => assertReadOrAppendOnly({ name: 'r', method: 'GET', path: '/x', effect: 'read' })).not.toThrow();
+    expect(() => assertReadOrAppendOnly({ name: 'c', method: 'POST', path: '/x', effect: 'create' })).not.toThrow();
+  });
+
+  it('rejects destructive verbs/effects even if forced past the types', () => {
+    // Cast through unknown — destructive verbs aren't representable in HttpMethod/EndpointEffect.
+    const del = { name: 'del', method: 'DELETE', path: '/x', effect: 'delete' } as unknown as EndpointDescriptor;
+    const put = { name: 'upd', method: 'PUT', path: '/x', effect: 'update' } as unknown as EndpointDescriptor;
+    const postRead = { name: 'weird', method: 'POST', path: '/x', effect: 'read' } as unknown as EndpointDescriptor;
+    expect(() => assertReadOrAppendOnly(del)).toThrow(DatevImmutableError);
+    expect(() => assertReadOrAppendOnly(put)).toThrow(DatevImmutableError);
+    expect(() => assertReadOrAppendOnly(postRead)).toThrow(DatevImmutableError);
   });
 });

@@ -2,8 +2,17 @@
 // so the logic is unit-testable without a real network or a running DATEVconnect.
 //
 // DATEVconnect DMS uses HTTP Basic auth over a localhost endpoint (no OAuth2, no mTLS).
+//
+// ⚠️ PROJECT INVARIANT — DATEV is READ + APPEND-ONLY. Existing DATEV data must NEVER be
+// changed or deleted; only reading and saving NEW files are permitted. This is enforced
+// structurally: HttpMethod intentionally excludes PUT/PATCH/DELETE (destructive verbs are
+// not even representable), endpoints declare an `effect` of 'read' | 'create' only, and
+// the client guards every request (see DatevImmutableError).
 
 export type HttpMethod = 'GET' | 'POST';
+
+/** What an endpoint does to DATEV. There is deliberately no 'update' or 'delete'. */
+export type EndpointEffect = 'read' | 'create';
 
 export interface HttpRequest {
   method: HttpMethod;
@@ -50,6 +59,16 @@ export class DatevAuthError extends DatevError {
   constructor(message: string, status?: number, body?: string) {
     super(message, status, body);
     this.name = 'DatevAuthError';
+  }
+}
+
+/** Raised when code attempts an operation that would change or delete DATEV data —
+ *  a violation of the read + append-only invariant. Should never occur at runtime;
+ *  it is a tripwire guarding the policy. */
+export class DatevImmutableError extends DatevError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DatevImmutableError';
   }
 }
 

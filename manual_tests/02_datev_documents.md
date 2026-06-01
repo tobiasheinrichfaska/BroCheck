@@ -75,6 +75,21 @@ HTTP 402 here.)
 
 ---
 
+## MT-10: Discover DATEVconnect on the network
+
+**Preconditions:** On a machine on the same LAN as the DATEV server.
+
+**Steps:**
+1. From source: `npm run datev:discover` (or open `http://localhost:5179/api/datev/discover`).
+
+**Expected:** It scans the local /24 and either prints found server(s) with a ready-to-use
+`DATEV_BASE_URL`, or reports none found. (Not obvious: "none found" is the **normal** result
+unless DATEVconnect was explicitly enabled for network access and the firewall opened for port
+58452 — by default it binds localhost only, so there is nothing on the LAN to discover. The
+intended deployment is to run BroCheck *on* the DATEV server and use `localhost`.)
+
+---
+
 ## MT-07: Backend DATEV endpoint directly
 
 **Preconditions:** Backend configured as in MT-06.

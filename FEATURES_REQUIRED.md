@@ -24,6 +24,15 @@
   no auth header in SSO mode)*
 - [x] **License-aware errors** — a "No License / K0001928 / 63218" envelope (200 or 4xx) becomes
   `DatevLicenseError` → route 402 → UI shows "Lizenz fehlt (Produkt 63218)". *(client + route tests)*
+- [x] **READ + APPEND-ONLY invariant** — existing DATEV data is never changed/deleted. `HttpMethod`
+  excludes PUT/DELETE; endpoints are `read`|`create`; `assertReadOrAppendOnly` guards every request.
+  *(endpoints test rejects destructive ops even when forced past the types)*
+- [x] **LAN discovery** — `datev:discover` / `GET /api/datev/discover` scan the /24 for a DATEVconnect
+  server and confirm it by fingerprint. *(pure fingerprint + subnet enumeration unit-tested)*
+
+| Path | Impact | Audit Check |
+|---|---|---|
+| No code path can mutate/delete DATEV data | Hard client requirement | Types + `assertReadOrAppendOnly` + test; no `update`/`delete` effect exists |
 - [x] **Data-driven requests** — endpoint descriptors + declarative field-rule mapping (nested
   dot-paths + `arrayOf`) turn DMS JSON into typed `DatevDocument`/`DatevDomain`/`DatevStructureItem`.
   *(unit-tested)*

@@ -2,33 +2,57 @@
 // adding a descriptor; the client consumes these generically. Paths are relative to
 // DatevConfig.baseUrl (e.g. https://localhost:58452/datev/api/dms/v2).
 
-import type { HttpMethod } from './types';
+import { DatevImmutableError, type EndpointEffect, type HttpMethod } from './types';
 
 export interface EndpointDescriptor {
   name: string;
   method: HttpMethod;
   /** Path template with `:param` placeholders. */
   path: string;
+  /** Read + append-only: only 'read' and 'create' are allowed — never 'update'/'delete'. */
+  effect: EndpointEffect;
 }
 
+// Every endpoint is read-only today. New endpoints may ONLY be 'read' or 'create'
+// (saving a NEW file). There is no 'update'/'delete' effect, and the guard below
+// rejects destructive verbs — DATEV data must never be changed or deleted.
 export const ENDPOINTS = {
-  getInfo: { name: 'getInfo', method: 'GET', path: '/info' },
-  listDomains: { name: 'listDomains', method: 'GET', path: '/domains' },
-  listDocuments: { name: 'listDocuments', method: 'GET', path: '/documents' },
-  getDocument: { name: 'getDocument', method: 'GET', path: '/documents/:id' },
+  getInfo: { name: 'getInfo', method: 'GET', path: '/info', effect: 'read' },
+  listDomains: { name: 'listDomains', method: 'GET', path: '/domains', effect: 'read' },
+  listDocuments: { name: 'listDocuments', method: 'GET', path: '/documents', effect: 'read' },
+  getDocument: { name: 'getDocument', method: 'GET', path: '/documents/:id', effect: 'read' },
   listStructureItems: {
     name: 'listStructureItems',
     method: 'GET',
     path: '/documents/:id/structure-items',
+    effect: 'read',
   },
   getDocumentFile: {
     name: 'getDocumentFile',
     method: 'GET',
     path: '/document-files/:documentFileId',
+    effect: 'read',
   },
 } as const satisfies Record<string, EndpointDescriptor>;
 
 export type EndpointName = keyof typeof ENDPOINTS;
+
+/**
+ * Tripwire enforcing the read + append-only invariant; called before every request.
+ * Permits GET (read) and POST whose effect is 'create' (save a NEW file). Rejects any
+ * destructive verb or effect with DatevImmutableError. Existing DATEV data is never
+ * changed or deleted.
+ */
+export function assertReadOrAppendOnly(descriptor: EndpointDescriptor): void {
+  const readOk = descriptor.effect === 'read' && descriptor.method === 'GET';
+  const createOk = descriptor.effect === 'create' && descriptor.method === 'POST';
+  if (!readOk && !createOk) {
+    throw new DatevImmutableError(
+      `Refused "${descriptor.name}" (${descriptor.method}/${descriptor.effect}): ` +
+        'DATEV is read + append-only — existing data must never be changed or deleted.',
+    );
+  }
+}
 
 /** Substitute `:param` placeholders, URL-encoding each value. Throws on a missing param. */
 export function buildPath(template: string, params: Record<string, string> = {}): string {

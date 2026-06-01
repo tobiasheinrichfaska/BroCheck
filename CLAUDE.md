@@ -59,6 +59,8 @@ calls our own `/api`.
 | `server/src/datev/transport.ts` | `createNodeTransport` — node:https (Basic), self-signed-TLS-tolerant; integration-only |
 | `server/src/datev/sso-transport.ts` | `createCurlSsoTransport` — Windows SSO via `curl.exe --negotiate`; `parseCurlResponse` (pure, tested) |
 | `server/src/datev/from-env.ts` | `datevClientFromEnv()` — builds the client + picks auth mode (sso/basic) |
+| `server/src/datev/discovery.ts` | LAN discovery: `discoverDatevConnect()` + pure `hostsForIpv4`/`isDatevConnectInfoResponse` |
+| `server/scripts/datev-discover.ts` | `datev:discover` — scans the /24 for a DATEVconnect server, prints DATEV_BASE_URL |
 | `server/src/datev/index.ts` | DATEV barrel export |
 | `server/src/routes/datev.ts` | `createDatevRouter` — `/api/datev/*` routes; 503/401/502 error mapping |
 | `server/tests/` | Vitest: endpoints, mapping, auth, client, routes (fake transport/client) — 47 tests |
@@ -159,6 +161,20 @@ only when `DATEV_*` env is present).
 > Notes: a fresh self-built exe is unsigned, so Windows SmartScreen may warn on first run
 > (expected). In production the exe serves UI + API on a single origin (`5179`), so no Vite
 > proxy is involved; the dev split (UI 5178 → API 5179) applies only to `npm run dev:*`.
+
+## ⚠️ DATEV access policy — READ + APPEND-ONLY (hard invariant)
+
+**Existing DATEV data must NEVER be changed or deleted. Only reading and saving NEW files
+are permitted.** This is enforced structurally, not just by convention:
+
+- `HttpMethod` is `'GET' | 'POST'` only — `PUT`/`PATCH`/`DELETE` are **not representable**.
+- Each endpoint declares `effect: 'read' | 'create'` — there is no `'update'`/`'delete'`.
+- `assertReadOrAppendOnly(descriptor)` runs before **every** request and throws
+  `DatevImmutableError` on anything but a GET-read or POST-create. (`server/tests/endpoints.test.ts`
+  proves destructive ops are rejected even if forced past the types.)
+
+When adding endpoints later, the **only** permitted write is creating a NEW document/file
+(`POST`, `effect:'create'`). Adding an update/delete is a policy violation by construction.
 
 ## DATEV target
 

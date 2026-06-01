@@ -4,6 +4,7 @@
 
 import { Router, type Request, type Response } from 'express';
 import type { DatevClient } from '../datev/client';
+import { discoverDatevConnect } from '../datev/discovery';
 import { DatevAuthError, DatevError, DatevLicenseError } from '../datev/types';
 
 export interface DatevRouterDeps {
@@ -35,6 +36,15 @@ export function createDatevRouter(deps: DatevRouterDeps): Router {
       }
     }
   };
+
+  // Discovery does not need a configured client (it finds a server to configure).
+  router.get('/discover', async (_req, res) => {
+    try {
+      res.json(await discoverDatevConnect());
+    } catch {
+      res.status(500).json({ error: 'discovery failed' });
+    }
+  });
 
   router.get('/info', (_req, res) => run(res, (c) => c.getInfo()));
 

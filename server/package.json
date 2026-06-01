@@ -9,7 +9,8 @@
     "build": "tsc -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "datev:check": "tsx scripts/datev-smoketest.ts"
+    "datev:check": "tsx scripts/datev-smoketest.ts",
+    "datev:discover": "tsx scripts/datev-discover.ts"
   },
   "dependencies": {
     "@brocheck/shared": "*",
