@@ -222,13 +222,99 @@
     <tr><td>ChecklistRun</td><td>answers (keys)</td><td>ChecklistNode</td><td>0..* → 1 (ref)</td></tr>
   </table>
 
-  <h2>Factory defaults (Werkseinstellungen)</h2>
-  <p><strong>None.</strong> BroCheck ships with no seeded, persisted data. The only built-in
-  content is a hard-coded <em>demo</em> template inside <code>app/src/App.tsx</code>, used purely
-  to exercise the UI; it is not stored, editable, or reset — it is illustrative only. Real template
-  storage and DATEV-backed data are not yet implemented (see project CLAUDE.md "Open / deferred items").</p>
+  <h2>DATEV integration</h2>
+  <div class="note">
+    The DATEV interface is <strong>strictly data-driven</strong>: API calls are described by
+    data (an endpoint catalog), and the wire&nbsp;→&nbsp;domain transformation is data (field-rule
+    sets). The client code branches on neither. Domain <em>entities</em> below live in
+    <code>shared</code> (UI can render them); the <em>client</em>, secrets and mapping rules live in
+    <code>server/src/datev</code> — the only place that touches DATEV (OAuth2 + mutual TLS).
+  </div>
 
-  <p class="sub">Last generated: 2026-06-01 (initial model).</p>
+  <h3>DatevMandant <span class="opt">(shared entity)</span></h3>
+  <table>
+    <tr><th>Field</th><th>Type</th><th>Req?</th><th>Meaning</th></tr>
+    <tr><td><code>id</code></td><td>string</td><td class="req">required</td><td>Mandant identifier.</td></tr>
+    <tr><td><code>name</code></td><td>string</td><td class="req">required</td><td>Client/mandate name.</td></tr>
+    <tr><td><code>consultantNumber</code></td><td>string</td><td class="opt">optional</td><td>Beraternummer.</td></tr>
+    <tr><td><code>clientNumber</code></td><td>string</td><td class="opt">optional</td><td>Mandantennummer.</td></tr>
+  </table>
+
+  <h3>DatevFolder <span class="opt">(shared entity)</span></h3>
+  <table>
+    <tr><th>Field</th><th>Type</th><th>Req?</th><th>Meaning</th></tr>
+    <tr><td><code>id</code></td><td>string</td><td class="req">required</td><td>Folder identifier.</td></tr>
+    <tr><td><code>name</code></td><td>string</td><td class="req">required</td><td>Folder name.</td></tr>
+    <tr><td><code>mandantId</code></td><td>string</td><td class="req">required</td><td>Owning Mandant.</td></tr>
+    <tr><td><code>parentFolderId</code></td><td>string</td><td class="opt">optional</td><td>Parent folder for nesting.</td></tr>
+  </table>
+
+  <h3>DatevDocument <span class="opt">(shared entity)</span></h3>
+  <table>
+    <tr><th>Field</th><th>Type</th><th>Req?</th><th>Meaning</th></tr>
+    <tr><td><code>id</code></td><td>string</td><td class="req">required</td><td>Document identifier.</td></tr>
+    <tr><td><code>name</code></td><td>string</td><td class="req">required</td><td>File name.</td></tr>
+    <tr><td><code>mimeType</code></td><td>string</td><td class="req">required</td><td>Defaults to <code>application/octet-stream</code> when DATEV omits it.</td></tr>
+    <tr><td><code>sizeBytes</code></td><td>number</td><td class="opt">optional</td><td>Size in bytes.</td></tr>
+    <tr><td><code>createdAt</code></td><td>string</td><td class="req">required</td><td>ISO 8601 timestamp.</td></tr>
+    <tr><td><code>folderId</code></td><td>string</td><td class="req">required</td><td>Containing folder.</td></tr>
+  </table>
+
+  <h3>Data-driven mechanism (server)</h3>
+  <p><b>EndpointDescriptor</b> — <code>{ name, method, path }</code>. The <code>ENDPOINTS</code>
+  catalog is the data; adding a call means adding a descriptor.</p>
+  <table>
+    <tr><th>Endpoint</th><th>Method</th><th>Path template</th><th>→ maps with</th></tr>
+    <tr><td>listMandanten</td><td>GET</td><td><code>/clients</code></td><td>MANDANT_MAPPING</td></tr>
+    <tr><td>listFolders</td><td>GET</td><td><code>/clients/:mandantId/folders</code></td><td>FOLDER_MAPPING</td></tr>
+    <tr><td>listDocuments</td><td>GET</td><td><code>/folders/:folderId/documents</code></td><td>DOCUMENT_MAPPING</td></tr>
+    <tr><td>getDocument</td><td>GET</td><td><code>/documents/:documentId</code></td><td>DOCUMENT_MAPPING</td></tr>
+  </table>
+  <p><b>FieldRule</b> — <code>{ from, to, required?, default?, transform? }</code>. A rule set
+  declaratively maps a raw DATEV object onto a domain entity. e.g. DOCUMENT_MAPPING maps
+  <code>mime_type → mimeType</code> (default <code>application/octet-stream</code>),
+  <code>size → sizeBytes</code> (coerced to Number), <code>created_at → createdAt</code> (required).</p>
+
+  <h3>Methods (server/src/datev)</h3>
+  <ul class="fns">
+    <li><span class="sig">TokenManager.getToken() → Promise&lt;OAuthToken&gt;</span> — OAuth2
+        client-credentials with caching and skew-aware refresh; <span class="sig">invalidate()</span>
+        drops the cache (called on 401).</li>
+    <li><span class="sig">applyMapping&lt;T&gt;(raw, rules) → T</span> / <span class="sig">mapArray&lt;T&gt;(raw, rules) → T[]</span>
+        — apply a FieldRule set; required-but-missing throws <code>DatevError</code>.</li>
+    <li><span class="sig">buildUrl(baseUrl, descriptor, params, query) → string</span> — compose a request URL from a descriptor.</li>
+    <li><span class="sig">DatevClient.listMandanten() → DatevMandant[]</span></li>
+    <li><span class="sig">DatevClient.listFolders(mandantId) → DatevFolder[]</span></li>
+    <li><span class="sig">DatevClient.listDocuments(folderId) → DatevDocument[]</span></li>
+    <li><span class="sig">DatevClient.getDocument(documentId) → DatevDocument</span></li>
+  </ul>
+  <p>All I/O is injected via <code>Transport</code> (HTTP) and <code>Clock</code> (time), so the whole
+  interface is unit-tested with a fake transport — no network, no certificate. The real
+  <code>createNodeTransport</code> presents the mTLS client certificate and is integration-only.</p>
+
+  <h3>DATEV relationship table</h3>
+  <table>
+    <tr><th>From</th><th>Field</th><th>To</th><th>Cardinality</th></tr>
+    <tr><td>DatevFolder</td><td>mandantId</td><td>DatevMandant</td><td>1 → 1 (ref)</td></tr>
+    <tr><td>DatevFolder</td><td>parentFolderId</td><td>DatevFolder</td><td>0..1 → 1 (ref)</td></tr>
+    <tr><td>DatevDocument</td><td>folderId</td><td>DatevFolder</td><td>1 → 1 (ref)</td></tr>
+  </table>
+
+  <h2>Factory defaults (Werkseinstellungen)</h2>
+  <p><strong>No seeded persisted data.</strong> BroCheck ships with no stored templates, runs, or
+  DATEV records. Two kinds of <em>compiled-in reference data</em> exist and are <strong>not</strong>
+  user-editable at runtime:</p>
+  <ul>
+    <li>The DATEV <code>ENDPOINTS</code> catalog and the <code>*_MAPPING</code> field-rule sets in
+        <code>server/src/datev</code> — fixed reference data describing the DATEV wire contract;
+        changed only in source.</li>
+    <li>A hard-coded <em>demo</em> template in <code>app/src/App.tsx</code>, used purely to exercise
+        the UI; not stored, editable, or reset — illustrative only.</li>
+  </ul>
+  <p>Real template storage and DATEV credentials are configuration/persistence concerns, not seeded
+  defaults (see project CLAUDE.md "Open / deferred items").</p>
+
+  <p class="sub">Last generated: 2026-06-01 — initial model + DATEV integration.</p>
 </main>
 </body>
 </html>

@@ -18,12 +18,21 @@
 
 ## DATEV integration (server layer)
 
-- [ ] **Authenticate to DATEV** — OAuth2 + mTLS handshake succeeds. *(not implemented)*
-- [ ] **List Dokumentenablage documents** — backend returns documents for a folder. *(not implemented)*
+- [x] **OAuth2 token handling** — client-credentials token is fetched, cached, and refreshed before
+  expiry; a 401 invalidates the cache. *(unit-tested in `server/tests/auth.test.ts`)*
+- [x] **Data-driven requests** — endpoint descriptors + declarative field-rule mapping turn DATEV
+  JSON into typed `DatevDocument`/`DatevFolder`/`DatevMandant`. *(unit-tested)*
+- [x] **Client methods** — `listMandanten`, `listFolders`, `listDocuments`, `getDocument` send a
+  bearer token to the right URL and map responses; errors raise `DatevError`/`DatevAuthError`.
+  *(unit-tested in `server/tests/client.test.ts`)*
+- [ ] **Live mTLS handshake** — `createNodeTransport` authenticates against a real DATEV endpoint.
+  *(integration test only — needs credentials)*
+- [ ] **`/api` exposure** — UI can list documents through the backend. *(routes not built yet)*
 
 | Path | Impact | Audit Check |
 |---|---|---|
-| Browser never holds DATEV secrets | Security: secrets must stay server-side | DATEV code lives only in `server/src/datev/`; `app` must not import it |
+| Browser never holds DATEV secrets | Security: secrets must stay server-side | DATEV code lives only in `server/src/datev/`; `app` must not import it; all I/O injected |
+| Token reused across calls | Avoids hammering the token endpoint | `client.test.ts` asserts the token endpoint is hit once for multiple calls |
 
 ## UI (app layer)
 

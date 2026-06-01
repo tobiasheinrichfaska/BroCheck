@@ -41,11 +41,19 @@ calls our own `/api`.
 | `shared/` | **Logic layer** — data model + branching engine. No UI, no I/O. |
 | `shared/src/model.ts` | Types: `ChecklistTemplate`, `ChecklistNode` (task/decision/end), `Condition`, `ChecklistRun` |
 | `shared/src/engine.ts` | Pure engine: `createRun`, `answerNode`, `resolveNext`, `evaluateCondition`, `getProgress`, `isComplete` |
+| `shared/src/datev-model.ts` | DATEV domain entities: `DatevMandant`, `DatevFolder`, `DatevDocument` (UI-free contract) |
 | `shared/src/index.ts` | Barrel export |
 | `shared/tests/engine.test.ts` | Vitest suite: linear flow, branching, conditional skip, required tasks, cycles |
 | `server/` | **Backend** — Express API; only component that reaches DATEV |
 | `server/src/index.ts` | Express app, `/api/health`, template/run endpoints (in-memory placeholder) |
-| `server/src/datev/client.ts` | DATEV client (OAuth2 + mTLS) — typed placeholder, not yet implemented |
+| `server/src/datev/types.ts` | Injectable `Transport`/`Clock`, `DatevConfig`, `DatevError`/`DatevAuthError` |
+| `server/src/datev/endpoints.ts` | **Data-driven** endpoint catalog + `buildPath`/`buildUrl` |
+| `server/src/datev/mapping.ts` | **Declarative** wire→domain `FieldRule` sets + `applyMapping`/`mapArray` |
+| `server/src/datev/auth.ts` | `TokenManager` — OAuth2 client-credentials, cached + skew-aware refresh |
+| `server/src/datev/client.ts` | `DatevClient` — generic over descriptors+rules; listMandanten/Folders/Documents, getDocument |
+| `server/src/datev/transport.ts` | `createNodeTransport` — real mTLS HTTP (node:https); integration-only |
+| `server/src/datev/index.ts` | DATEV barrel export |
+| `server/tests/` | Vitest: endpoints, mapping, auth, client (fake transport + clock) — 38 tests |
 | `app/` | **UI layer** — React/Vite SPA |
 | `app/src/main.tsx` | React entry point |
 | `app/src/App.tsx` | Renders current node, dispatches to `@brocheck/shared`; holds no rules |
@@ -109,10 +117,15 @@ These deviations are web-only and do not affect any Expo project.
 
 ## Open / deferred items
 
-- DATEV OAuth2 + mTLS authentication and `listDocuments` are typed placeholders only.
+- **DATEV interface is built and unit-tested** (auth, endpoint building, mapping, client) against
+  a fake transport. Still needed: real credentials/config wiring, `/api` routes that expose the
+  client to the UI, and **integration testing** of `createNodeTransport` against a live
+  DATEVconnect / `api.datev.de` endpoint (mTLS). Endpoint paths/field names are best-guess and
+  must be reconciled with the actual DATEV API spec.
 - Backend persistence is in-memory; no template store or run persistence yet.
-- UI is a single demo flow; no template editor or DATEV document binding yet.
-- `docs/data-model.html` shipped with the initial model — keep in sync.
+- UI is a single demo flow; no template editor, and checklists are **not yet bound** to DATEV
+  documents (the natural next data-driven step: a node referencing a required document).
+- `docs/data-model.html` covers the checklist model + DATEV integration — keep in sync.
 
 ---
 
